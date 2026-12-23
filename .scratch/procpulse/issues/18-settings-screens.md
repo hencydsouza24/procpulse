@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** in progress
+**Status:** done
 
 - [ ] Side menu, collapsing to a burger menu on narrow screens
 - [ ] Server keys: create, revoke, with the connect command (secret shown once)

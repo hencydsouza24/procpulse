@@ -30,6 +30,12 @@ const toProcess = (p: any) => ({
 })
 export type Process = ReturnType<typeof toProcess>
 
+// An app's action can return anything, of any size.
+const capped = (value: unknown) => {
+  const json = JSON.stringify(value) ?? ''
+  return json.length > 4000 ? json.slice(0, 4000) : value
+}
+
 const ANSI = /\x1b\[[0-9;]*m/g
 
 export function createMonitor(store: Store) {
@@ -108,7 +114,7 @@ export function createMonitor(store: Store) {
       case 'trigger:pm2:result':
         return settle(`${s.name} pm2 ${payload?.meta?.method_name} ${payload?.meta?.app_name}`, { ok: !payload?.ret?.err })
       case 'axm:reply':
-        return settle(`${s.name} action ${payload?.data?.action_name} ${payload?.process?.pm_id}`, { ok: true, data: payload?.data?.return })
+        return settle(`${s.name} action ${payload?.data?.action_name} ${payload?.process?.pm_id}`, { ok: true, data: capped(payload?.data?.return) })
       case 'trigger:action:failure':
         return settle(`${s.name} action ${payload?.action_name} ${payload?.id}`, { ok: false, message: 'the action failed' })
       case 'profilings': {

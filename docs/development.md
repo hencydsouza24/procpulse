@@ -35,6 +35,9 @@ npx pm2 unlink && npx pm2 kill
 | `src/server.ts` | HTTP, websocket, login |
 | `src/monitor.ts` | What is known about servers, processes and events |
 | `src/users.ts`, `src/user.ts` | User store and command |
+| `src/store.ts` | SQLite history, events, logs, profiles |
+| `src/alerts.ts`, `src/mcp.ts`, `src/admin.ts` | Alerts and checks, MCP and tokens, server keys and users |
+| `public/helper.mjs` | Helper run on monitored servers |
 | `web/` | React UI using [Astryx](https://github.com/meta/astryx) |
 
 Follow `AGENTS.md` for UI work.

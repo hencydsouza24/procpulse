@@ -4,14 +4,19 @@ Self-hosted monitoring for [PM2](https://github.com/Unitech/pm2). Your servers r
 
 ![Overview: server health, process table with trends, recent events](docs/images/overview.png)
 
-> **Early.** Monitoring works. Alerts, stored history and process controls are not built yet. See [Status](#status).
+> **Early.** See [Status](#status) for what has been checked against a real PM2 and what only against a stand-in.
 
 ## What you get today
 
 - Every server and process in one place: status, CPU, memory, restarts, uptime
 - Server load, total memory, Node and PM2 versions
 - Per-process charts: CPU, memory, restarts, heap, event loop latency, active handles and requests
-- Restart events and uncaught exceptions with stack traces
+- Restart events and uncaught exceptions with stack traces, grouped into issues
+- Restart, reload and reset from the browser; stop, start, delete and host CPU, memory and disk with the [helper](docs/connecting-servers.md#helper)
+- Live logs with search, and stored history (30 days by default)
+- Alerts and HTTP/TCP uptime checks, sent to Slack or any webhook
+- An [MCP endpoint](docs/agents.md) so AI agents can read status and logs, and control processes if you allow it
+- Server keys, API tokens and users managed from the dashboard
 - Single sign-on (OIDC), or local logins, with admin and viewer roles, with lockout after repeated wrong passwords
 - One small container, data on a volume
 
@@ -47,6 +52,7 @@ To monitor other machines, [deploy with HTTPS](docs/deploying.md) first.
 | [Deploying](docs/deploying.md) | Docker, HTTPS, updates, backup and restore |
 | [Users and security](docs/security.md) | Roles, passwords, what to protect |
 | [Using the dashboard](docs/dashboard.md) | What each number means and where it comes from |
+| [Agent access](docs/agents.md) | MCP setup, tools and risks |
 | [Troubleshooting](docs/troubleshooting.md) | Server not appearing, login problems |
 | [Development](docs/development.md) | Running from source, tests, releases, layout |
 
@@ -58,12 +64,14 @@ To monitor other machines, [deploy with HTTPS](docs/deploying.md) first.
 | Login and roles | Working |
 | Docker image | Working locally |
 | Released image: `ghcr.io/hencydsouza24/procpulse` (amd64, arm64) | Working |
-| Server CPU % and disk usage | Planned (needs the helper) |
-| Restart, reload, start, stop, delete | Planned |
-| Live logs, log search | Planned |
-| Stored history (today: last hour, in memory) | Planned |
-| Alerts (Slack, webhook), uptime checks | Planned |
-| Custom metrics, tracing, profiling | Planned |
+| Restart, reload, reset, start, stop, delete | Working, checked with a real PM2 |
+| Server CPU, memory, disk (helper) | Working, checked with a real PM2 |
+| Live logs, search, stored history | Working |
+| Server keys, users, API tokens | Working |
+| Alerts and uptime checks | Tested with a local webhook, not real Slack |
+| MCP endpoint | Tested with the official SDK client |
+| Custom actions, CPU and heap profiling | Built, not checked with a real app using `@pm2/io` |
+| Tracing | Not built |
 
 Tickets live in [`.scratch/procpulse/issues`](.scratch/procpulse/issues).
 

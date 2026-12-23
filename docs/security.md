@@ -7,10 +7,10 @@ docker compose run --rm procpulse node src/user.ts <name> <admin|viewer>
 # from source: npm run user -- <name> <admin|viewer>
 ```
 
-Running it again for the same name resets the password and role. There is no command to delete a user yet.
+Running it again for the same name resets the password and role. Admins can also add, change and delete users under **Users** in the dashboard.
 
 - **viewer** sees the dashboard.
-- **admin** can also list users. Process controls, once built, will be admin only.
+- **admin** can also control processes, run custom actions and profiles, and manage users, server keys, API tokens, alerts and checks.
 
 Passwords need 12 or more characters and are stored as salted scrypt hashes. Five wrong attempts for a name lock it for 15 minutes. Behind a reverse proxy all requests share one address, so anyone can trigger that lock for a known name.
 
@@ -49,6 +49,9 @@ TINYAUTH_OIDC_CLIENTS_PROCPULSE_TRUSTEDREDIRECTURIS: https://procpulse.example.c
 ## What to protect
 
 - **Exception stacks and source context** can contain secrets or personal data. Give logins only to people who may see it.
-- **The agent key pair** lets a holder send fake data. Keep it out of version control.
+- **A server key** lets a holder send fake data as any server name. Keep it out of version control, and revoke it if it leaks.
+- **An admin API token** can stop and delete processes. See [Agent access](agents.md).
+- **Uptime checks** make Procpulse connect to any address an admin enters, including internal ones.
+- **Logs** are stored in the database and may hold secrets your apps print.
 - **Always use HTTPS** between machines.
 - `/api/node/verifyPM2` and `/agent` are reachable without login, protected by the key pair. The static page files are public and contain no data.

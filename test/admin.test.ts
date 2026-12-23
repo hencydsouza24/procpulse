@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import WebSocket from 'ws'
 import { boot, eventually } from './helpers.ts'
 
-const connect = (url: string, pub: string, sec: string) => new Promise<WebSocket | undefined>(resolve => {
-  const ws = new WebSocket(url.replace('http', 'ws') + '/agent', { headers: { 'x-km-public': pub, 'x-km-secret': sec, 'x-km-server': 'web-2' } })
+const connect = (url: string, pub: string, sec: string, name = 'web-2') => new Promise<WebSocket | undefined>(resolve => {
+  const ws = new WebSocket(url.replace('http', 'ws') + '/agent', { headers: { 'x-km-public': pub, 'x-km-secret': sec, 'x-km-server': name } })
   ws.once('open', () => resolve(ws))
   ws.once('error', () => resolve(undefined))
 })
@@ -23,6 +23,8 @@ test('a server key works until revoked, and the secret is shown only once', asyn
   assert.ok(ws)
   t.after(() => ws.terminate())
   assert.equal(await connect(app.url, key.publicKey, 'wrong'), undefined)
+  // The key now belongs to web-2 and cannot speak for another server.
+  assert.equal(await connect(app.url, key.publicKey, key.secretKey, 'db-1'), undefined)
 
   const closed = new Promise(resolve => ws.once('close', resolve))
   await fetch(app.url + '/api/keys', { method: 'DELETE', headers: { cookie: app.admin, 'content-type': 'application/json' }, body: JSON.stringify({ publicKey: key.publicKey }) })

@@ -77,8 +77,8 @@ export async function start(opts: Options) {
     disconnect: key => connections.forEach((used, socket) => { if (used === key) socket.terminate() }),
   })
   const features = [alerts.api, mcp.api, admin.api]
-  const authorized = (pub: unknown, sec: unknown) =>
-    (same(pub, opts.publicKey) && same(sec, opts.secretKey)) || admin.check(String(pub), String(sec))
+  const authorized = (pub: unknown, sec: unknown, server?: string) =>
+    (same(pub, opts.publicKey) && same(sec, opts.secretKey)) || admin.check(String(pub), String(sec), server)
 
   const token = (req: IncomingMessage) => /(?:^|;\s*)session=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1] ?? ''
   const currentUser = (req: IncomingMessage) => {
@@ -237,7 +237,7 @@ export async function start(opts: Options) {
     server: http,
     path: '/agent',
     maxPayload: 64 * 1024 * 1024,
-    verifyClient: ({ req }: { req: IncomingMessage }) => authorized(req.headers['x-km-public'], req.headers['x-km-secret']),
+    verifyClient: ({ req }: { req: IncomingMessage }) => authorized(req.headers['x-km-public'], req.headers['x-km-secret'], String(req.headers['x-km-server'] || 'unknown')),
   })
 
   wss.on('connection', (socket, req) => {

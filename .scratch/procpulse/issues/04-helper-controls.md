@@ -4,7 +4,7 @@
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Only start, stop, delete accepted
 - [ ] Confirmation for stop and delete

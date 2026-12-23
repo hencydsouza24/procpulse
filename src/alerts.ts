@@ -39,6 +39,7 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor) {
   const state = new Map<string, { alerted: boolean; sentAt: number }>()
   const restarts = new Map<string, { at: number; count: number }[]>()
   const checked = new Map<number, number>()
+  const probing = new Set<number>()
   let closed = false
 
   const notify = (webhook: string, text: string, subject: Subject) => {
@@ -95,9 +96,11 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor) {
 
   const runChecks = () => {
     for (const check of db.prepare('SELECT * FROM uptime_checks').all() as Check[]) {
-      if (Date.now() - (checked.get(check.id) ?? 0) < check.interval * 1000) continue
+      if (probing.has(check.id) || Date.now() - (checked.get(check.id) ?? 0) < check.interval * 1000) continue
+      probing.add(check.id)
       checked.set(check.id, Date.now())
       probe(check).catch(() => false).then(ok => {
+        probing.delete(check.id)
         if (!closed) report(`check ${check.id}`, !ok, check, `${check.name} is not answering`, { server: 'uptime', process: check.name, processId: -1 })
       })
     }

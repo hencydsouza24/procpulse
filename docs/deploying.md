@@ -29,6 +29,7 @@ If you already run a reverse proxy, skip the profile, forward to `127.0.0.1:4000
 | `PROCPULSE_DOMAIN` | `localhost` | Name Caddy serves |
 | `PROCPULSE_PORT` | `4000` | Local port published by compose |
 | `PROCPULSE_IMAGE` | `procpulse:local` | Image to run |
+| `PROCPULSE_RETENTION_DAYS` | `30` | How long samples, events, logs and profiles are kept |
 
 ## Updating
 
@@ -38,19 +39,21 @@ git pull && docker compose up -d --build
 
 With a released image, set `PROCPULSE_IMAGE` and run `docker compose pull && docker compose up -d`.
 
-A restart signs everyone out and clears the charts and events, which are held in memory. Users are kept.
+A restart signs everyone out. History, users, keys and rules are kept.
 
 ## Volumes, backup and restore
 
 | Volume | Holds |
 |---|---|
-| `procpulse-data` | User database |
+| `procpulse-data` | Database: users, keys, rules, history, logs |
 | `caddy-data`, `caddy-config` | Certificates |
 
-Back up:
+Back up (stop first: copying a database that is being written can corrupt the copy):
 
 ```sh
-docker compose exec -T procpulse cat /data/procpulse.db > procpulse-backup.db
+docker compose stop procpulse
+docker compose run --rm -T procpulse cat /data/procpulse.db > procpulse-backup.db
+docker compose start procpulse
 ```
 
 Restore:
@@ -61,4 +64,4 @@ docker compose run --rm -T procpulse sh -c 'cat > /data/procpulse.db' < procpuls
 docker compose start procpulse
 ```
 
-The backup holds password hashes. Store it somewhere private. `docker compose down -v` **deletes** all volumes.
+The backup holds password hashes, webhook addresses and your apps' logs. Store it somewhere private. `docker compose down -v` **deletes** all volumes.

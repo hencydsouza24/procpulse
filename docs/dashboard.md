@@ -8,12 +8,19 @@
 
 ## Process page
 
-One chart per measure, with the lowest and highest value below it. Move the pointer over a chart to read a moment in time. Events for that process, with stack traces, are at the bottom.
+Admins get controls at the top. Below are one chart per measure, over the last hour, day, week or 30 days, then live logs and events with stack traces.
 
 Heap, event loop latency, active handles and active requests are collected by PM2 itself.
 
 ## Limits today
 
-- Charts keep about the last hour, sampled every 5 seconds or so. Events keep the last 200. Both are lost on restart.
-- Server CPU % and disk usage are not shown: PM2 7.1.4 does not send them to the agent.
+- Samples are stored about every 10 seconds, with events and logs, for `PROCPULSE_RETENTION_DAYS` (30). Logs are also capped at a million lines.
+- Server CPU, memory and disk need the [helper](connecting-servers.md#helper).
+- Profiles need `@pm2/io` in the app.
+
+## Other pages
+
+- **Logs:** live tail of every server, with search.
+- **Errors and profiles:** exceptions grouped by message and stack frame; profile downloads.
+- **Alerts and uptime:** rules (process down, server offline, restart loop, CPU, memory) and HTTP or TCP checks. Each sends to its own webhook, and a recovery message follows.
 - A server marked offline keeps showing its last known values.
