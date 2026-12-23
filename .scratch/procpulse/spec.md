@@ -41,6 +41,7 @@ Procpulse: a self-hosted dashboard on its own small server. The official PM2 age
 - Alert channels: Slack webhook and generic webhook.
 - Logs and stack traces may hold secrets or personal data: logged-in users only, deleted after 30 days.
 - Name: Procpulse.
+- Dashboards are very detailed and information-dense: server health, per-process metrics, charts, events and errors, not a single table.
 
 
 Stories 16-20 may need @pm2/io added to the app. Verify per feature before promising it. If a real agent cannot be made to connect, stop and reconsider the approach (alternatives: fork pm2.web, or use ezpm2gui).

@@ -4,8 +4,8 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done 2026-12-23 (tested with a fake agent and HTTP client)
 
-- [ ] Every page and API call requires login
-- [ ] First admin created from command line
-- [ ] Viewer cannot reach admin actions
+- [x] Every data API call requires login (the static UI bundle is public and holds no data)
+- [x] Users, including the first admin, are created from the command line
+- [x] Viewer cannot reach admin actions

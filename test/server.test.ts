@@ -1,19 +1,34 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import WebSocket from 'ws'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { start } from '../src/server.ts'
+import { addUser } from '../src/users.ts'
 import fixture from './fixtures/agent.json' with { type: 'json' }
 
 const keys = { publicKey: 'pub', secretKey: 'sec' }
 
+const password = 'correct horse battery'
 async function boot(t: any) {
-  const app = await start({ ...keys, port: 0 })
-  t.after(() => app.close())
-  return { url: `http://127.0.0.1:${app.port}` }
+  const dir = mkdtempSync(join(tmpdir(), 'procpulse-'))
+  const dbPath = join(dir, 'test.db')
+  await addUser(dbPath, 'root', password, 'admin')
+  await addUser(dbPath, 'guest', password, 'viewer')
+  const app = await start({ ...keys, dbPath, port: 0 })
+  t.after(async () => { await app.close(); rmSync(dir, { recursive: true }) })
+  const url = `http://127.0.0.1:${app.port}`
+  cookies.set(url, (await login(url, 'root')).headers.get('set-cookie')!.split(';')[0])
+  return { url }
 }
+const cookies = new Map<string, string>()
+const login = (url: string, name: string, pass = password) =>
+  fetch(url + '/api/login', { method: 'POST', body: JSON.stringify({ name, password: pass }) })
+const get = (url: string, path: string, cookie = '') => fetch(url + path, { headers: { cookie } })
 const verify = (url: string, private_id: string) =>
   fetch(url + '/api/node/verifyPM2', { method: 'POST', body: JSON.stringify({ public_id: 'pub', private_id }) })
-const servers = async (url: string): Promise<any[]> => (await fetch(url + '/api/servers')).json() as any
+const servers = async (url: string): Promise<any[]> => (await get(url, '/api/servers', cookies.get(url))).json() as any
 async function until(url: string, ok: (s: any[]) => boolean) {
   for (let i = 0; i < 100; i++) {
     const s = await servers(url)
@@ -57,4 +72,28 @@ test('malformed messages do not crash the server', async t => {
   for (const bad of ['not json', 'null', '{"channel":"status"}', '{"channel":"status:patch","payload":[{"op":"replace","path":"/nope/x","value":1}]}']) ws.send(bad)
   ws.send(JSON.stringify(fixture.status))
   await until(url, s => s[0]?.processes.length === 1)
+})
+
+test('data needs a login; a viewer cannot reach admin actions; logout ends the session', async t => {
+  const { url } = await boot(t)
+  assert.equal((await get(url, '/api/servers')).status, 401)
+  assert.equal((await get(url, '/api/users')).status, 401)
+
+  const res = await login(url, 'guest')
+  const setCookie = res.headers.get('set-cookie')!
+  assert.match(setCookie, /HttpOnly/)
+  assert.match(setCookie, /SameSite=Strict/)
+  const cookie = setCookie.split(';')[0]
+  assert.equal((await get(url, '/api/servers', cookie)).status, 200)
+  assert.equal((await get(url, '/api/users', cookie)).status, 403)
+  assert.equal((await get(url, '/api/users', cookies.get(url))).status, 200)
+
+  await fetch(url + '/api/logout', { method: 'POST', headers: { cookie } })
+  assert.equal((await get(url, '/api/servers', cookie)).status, 401)
+})
+
+test('wrong password fails, and repeated failures lock the account out', async t => {
+  const { url } = await boot(t)
+  for (let i = 0; i < 5; i++) assert.equal((await login(url, 'guest', 'wrong password!!')).status, 401)
+  assert.equal((await login(url, 'guest')).status, 429)
 })

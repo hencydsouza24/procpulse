@@ -1,9 +1,10 @@
 import { start } from './server.ts'
 
-const { PROCPULSE_PUBLIC_KEY: publicKey, PROCPULSE_SECRET_KEY: secretKey, PROCPULSE_PUBLIC_URL: publicUrl, PORT } = process.env
+const { PROCPULSE_PUBLIC_KEY: publicKey, PROCPULSE_SECRET_KEY: secretKey, PROCPULSE_PUBLIC_URL: publicUrl, PROCPULSE_DB, HOST, PORT } = process.env
 if (!publicKey || !secretKey) {
   console.error('Set PROCPULSE_PUBLIC_KEY and PROCPULSE_SECRET_KEY')
   process.exit(1)
 }
-const app = await start({ publicKey, secretKey, publicUrl, port: Number(PORT || 4000) })
-console.log(`Procpulse on http://127.0.0.1:${app.port}`)
+const app = await start({ publicKey, secretKey, publicUrl, dbPath: PROCPULSE_DB || 'procpulse.db', host: HOST, port: Number(PORT || 4000) })
+console.log(`Procpulse listening on ${HOST || '127.0.0.1'}:${app.port}`)
+process.on('SIGTERM', () => app.close().then(() => process.exit(0)))

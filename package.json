@@ -7,7 +7,8 @@
     "test": "node --test test/*.test.ts",
     "start": "node src/main.ts",
     "build": "vite build web",
-    "typecheck": "tsc && tsc -p web"
+    "typecheck": "tsc && tsc -p web",
+    "user": "node src/user.ts"
   },
   "keywords": [],
   "author": "",
@@ -31,5 +32,8 @@
     "typescript": "^7.1.2",
     "vite": "^8.4.5"
   },
-  "type": "module"
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  }
 }

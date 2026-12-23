@@ -9,10 +9,11 @@ Needs Node 24.
 ```sh
 npm install
 npm run build
+npm run user -- <name> admin        # asks for a password (12+ characters)
 PROCPULSE_PUBLIC_KEY=<any> PROCPULSE_SECRET_KEY=<long random> npm start
 ```
 
-Listens on 127.0.0.1:4000 only (no login yet).
+Listens on 127.0.0.1:4000 unless `HOST` is set. Re-run `npm run user` to reset a password or change a role.
 
 ## Connect a PM2
 
