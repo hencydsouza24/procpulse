@@ -4,7 +4,7 @@
 
 **Blocked by:** 07
 
-**Status:** ready-for-agent
+**Status:** blocked: @pm2/io 6.1.0 has no tracing, so agents send none (probed 2026-12-23). Needs a decision.
 
 - [ ] Traces shown
 - [ ] Slow outliers

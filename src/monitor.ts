@@ -1,15 +1,17 @@
-// What Procpulse knows about connected servers, built from agent messages.
+// Connected servers: what they report, and the commands sent back to them.
 import jsonPatch from 'fast-json-patch'
+import type { Metrics, Store, Event } from './store.ts'
 
-export type Metrics = Record<string, number>
-type Sample = { at: number; cpu: number; memory: number; restarts: number; metrics: Metrics }
-type Server = { name: string; online: boolean; status?: any; history: Map<number, Sample[]> }
-export type Event = { at: number; server: string; process: string; processId: number; type: 'event' | 'exception'; message: string; stack?: string }
+export type Send = (message: unknown) => void
+export type Host = { cpu: number; memoryUsed: number; memoryTotal: number; diskUsed: number; diskTotal: number }
+export type Result = { ok: boolean; message?: string; data?: unknown }
+type Server = { name: string; online: boolean; offlineSince?: number; status?: any; send?: Send; helper?: Send; host?: Host; sampled: Map<number, number>; recent: Map<number, { cpu: number; memory: number }[]> }
 
-// shortcut: one hour of samples and the last 200 events in memory, stored history arrives with ticket 07.
-const SAMPLE_MS = 5000
-const MAX_SAMPLES = 720
-const MAX_EVENTS = 200
+const SAMPLE_MS = 10_000
+const RECENT = 60
+const COMMAND_MS = 15_000
+// PM2 stops streaming logs two minutes after it was last asked to.
+const LOG_RENEW_MS = 60_000
 
 function metrics(monitor: Record<string, { value?: unknown }> = {}): Metrics {
   const result: Metrics = {}
@@ -21,89 +23,211 @@ function metrics(monitor: Record<string, { value?: unknown }> = {}): Metrics {
 }
 
 const toProcess = (p: any) => ({
-  id: p.pm_id, name: p.name, status: p.status, cpu: p.cpu, memory: p.memory,
-  restarts: p.restart_time, startedAt: p.pm_uptime, mode: p.exec_mode,
-  script: p.path, interpreter: p.interpreter, metrics: metrics(p.axm_monitor),
+  id: p.pm_id as number, name: p.name as string, status: p.status as string, cpu: p.cpu as number, memory: p.memory as number,
+  restarts: p.restart_time as number, startedAt: p.pm_uptime as number, mode: p.exec_mode as string,
+  script: p.path as string, interpreter: p.interpreter as string, metrics: metrics(p.axm_monitor),
+  actions: (p.axm_actions ?? []).filter((a: any) => a.action_type === 'custom').map((a: any) => String(a.action_name)) as string[],
 })
-const processes = (server: Server) => (server.status?.data?.process ?? []).map(toProcess)
+export type Process = ReturnType<typeof toProcess>
 
-export function createMonitor() {
+const ANSI = /\x1b\[[0-9;]*m/g
+
+export function createMonitor(store: Store, onEvent: (event: Event) => void = () => {}) {
   const servers = new Map<string, Server>()
-  const events: Event[] = []
+  const waiting = new Map<string, (result: Result) => void>()
+  let nextCommand = 0
 
-  const sample = (server: Server) => {
+  const server = (name: string) => {
+    let found = servers.get(name)
+    if (!found) servers.set(name, found = { name, online: false, sampled: new Map(), recent: new Map() })
+    return found
+  }
+  const processes = (s: Server): Process[] => (s.status?.data?.process ?? []).map(toProcess)
+
+  const sample = (s: Server) => {
     const at = Date.now()
-    for (const p of processes(server)) {
-      const samples = server.history.get(p.id) ?? []
-      if (samples.length && at - samples.at(-1)!.at < SAMPLE_MS) continue
-      samples.push({ at, cpu: p.cpu, memory: p.memory, restarts: p.restarts, metrics: p.metrics })
-      if (samples.length > MAX_SAMPLES) samples.shift()
-      server.history.set(p.id, samples)
+    for (const p of processes(s)) {
+      if (at - (s.sampled.get(p.id) ?? 0) < SAMPLE_MS) continue
+      s.sampled.set(p.id, at)
+      store.addSample(s.name, p.id, p.name, { at, cpu: p.cpu, memory: p.memory, restarts: p.restarts, metrics: p.metrics })
+      const recent = s.recent.get(p.id) ?? []
+      recent.push({ cpu: p.cpu, memory: p.memory })
+      if (recent.length > RECENT) recent.shift()
+      s.recent.set(p.id, recent)
     }
   }
 
-  const record = (server: Server, type: Event['type'], payload: any, message: unknown, stack?: unknown) => {
-    events.unshift({
-      at: Number(payload.at) || Date.now(),
-      server: server.name,
-      process: String(payload.process?.name ?? 'unknown'),
-      processId: Number(payload.process?.pm_id ?? -1),
-      type,
-      message: String(message).slice(0, 500),
-      stack: typeof stack === 'string' ? stack.slice(0, 4000) : undefined,
+  const record = (event: Event) => {
+    store.addEvent(event)
+    onEvent(event)
+  }
+  const fromAgent = (s: Server, type: Event['type'], payload: any, message: unknown, stack?: unknown) => record({
+    at: Number(payload.at) || Date.now(),
+    server: s.name,
+    process: String(payload.process?.name ?? 'unknown'),
+    processId: Number(payload.process?.pm_id ?? -1),
+    type,
+    message: String(message).slice(0, 500),
+    stack: typeof stack === 'string' ? stack.slice(0, 4000) : undefined,
+  })
+
+  const settle = (key: string, result: Result) => {
+    waiting.get(key)?.(result)
+    waiting.delete(key)
+  }
+  const command = (key: string, send: () => void, timeout = COMMAND_MS) => new Promise<Result>(resolve => {
+    if (waiting.has(key)) return resolve({ ok: false, message: 'the same command is already running' })
+    const timer = setTimeout(() => settle(key, { ok: false, message: 'the server did not answer' }), timeout)
+    waiting.set(key, result => {
+      clearTimeout(timer)
+      resolve(result)
     })
-    events.length = Math.min(events.length, MAX_EVENTS)
+    send()
+  })
+
+  function receive(s: Server, channel: string, payload: any) {
+    switch (channel) {
+      case 'status':
+        if (payload?.data) { s.status = payload; sample(s) }
+        return
+      case 'status:patch':
+        if (s.status) { s.status = jsonPatch.applyPatch(s.status, payload, true, false).newDocument; sample(s) }
+        return
+      case 'logs':
+        if (typeof payload?.data !== 'string') return
+        return store.addLog({
+          at: Number(payload.at) || Date.now(), server: s.name,
+          process: String(payload.process?.name ?? 'unknown'), processId: Number(payload.process?.pm_id ?? -1),
+          stream: payload.log_type === 'err' ? 'err' : 'out',
+          line: payload.data.replace(ANSI, '').trimEnd().slice(0, 4000),
+        })
+      case 'process:event':
+        if (payload?.event) fromAgent(s, 'event', payload, payload.event)
+        return
+      case 'process:exception':
+        if (payload?.data) fromAgent(s, 'exception', payload, payload.data.message, payload.data.stack)
+        return
+      // The reply body of a restart can contain the app's whole environment: only the outcome is kept.
+      case 'trigger:pm2:result':
+        return settle(`${s.name} pm2 ${payload?.meta?.method_name} ${payload?.meta?.app_name}`, { ok: !payload?.ret?.err })
+      case 'axm:reply':
+        return settle(`${s.name} action ${payload?.data?.action_name} ${payload?.process?.pm_id}`, { ok: true, data: payload?.data?.return })
+      case 'trigger:action:failure':
+        return settle(`${s.name} action ${payload?.action_name} ${payload?.id}`, { ok: false, message: 'the action failed' })
+      case 'profilings': {
+        const data = payload?.data
+        if (typeof data?.data === 'string' && data.data.length) {
+          store.addProfile(s.name, String(payload.process?.name ?? 'unknown'), String(data.type ?? 'profile'), data.data)
+        }
+      }
+    }
   }
 
   return {
-    connect(name: string) {
-      const previous = servers.get(name)
-      const server: Server = { name, online: true, status: previous?.status, history: previous?.history ?? new Map() }
-      servers.set(name, server)
+    record,
+    agent(name: string, send: Send) {
+      const s = server(name)
+      Object.assign(s, { online: true, offlineSince: undefined, send })
+      const startLogging = () => send({ channel: 'trigger:pm2:action', payload: { method_name: 'startLogging', parameters: {} } })
+      startLogging()
+      const logs = setInterval(startLogging, LOG_RENEW_MS)
       return {
-        receive(channel: string, payload: any) {
-          if (channel === 'status' && payload?.data) server.status = payload
-          else if (channel === 'status:patch' && server.status) {
-            server.status = jsonPatch.applyPatch(server.status, payload, true, false).newDocument
-          } else if (channel === 'process:event' && payload?.event) return record(server, 'event', payload, payload.event)
-          else if (channel === 'process:exception' && payload?.data) {
-            return record(server, 'exception', payload, payload.data.message, payload.data.stack)
-          } else return
-          sample(server)
+        receive: (channel: string, payload: any) => receive(s, channel, payload),
+        close() {
+          clearInterval(logs)
+          // A newer connection for this server may already have taken over.
+          if (s.send === send) Object.assign(s, { online: false, offlineSince: Date.now(), send: undefined })
         },
-        disconnect() { server.online = false },
+      }
+    },
+    helper(name: string, send: Send) {
+      const s = server(name)
+      s.helper = send
+      return {
+        receive(message: any) {
+          if (message?.type === 'host') {
+            const n = (v: unknown) => Number(v) || 0
+            s.host = { cpu: n(message.cpu), memoryUsed: n(message.memoryUsed), memoryTotal: n(message.memoryTotal), diskUsed: n(message.diskUsed), diskTotal: n(message.diskTotal) }
+          } else if (message?.type === 'result') {
+            settle(`${name} helper ${message.id}`, { ok: Boolean(message.ok), message: message.message && String(message.message).slice(0, 300) })
+          }
+        },
+        close() {
+          if (s.helper === send) Object.assign(s, { helper: undefined, host: undefined })
+        },
       }
     },
 
-    servers: () => [...servers.values()].map(server => {
-      const host = server.status?.data?.server ?? {}
+    async control(name: string, processId: number, action: string): Promise<Result> {
+      const s = servers.get(name)
+      const target = s && processes(s).find(p => p.id === processId)
+      if (!s?.online || !target) return { ok: false, message: 'no such process on a connected server' }
+      if (action === 'restart' || action === 'reload' || action === 'reset' || action === 'start') {
+        // Restarting a stopped process starts it, which the agent allows.
+        const method = action === 'start' ? 'restart' : action
+        return command(`${name} pm2 ${method} ${processId}`, () =>
+          s.send!({ channel: 'trigger:pm2:action', payload: { method_name: method, parameters: { name: processId } } }))
+      }
+      if (action === 'stop' || action === 'delete') {
+        if (!s.helper) return { ok: false, message: `${action} needs the Procpulse helper on this server` }
+        const id = ++nextCommand
+        return command(`${name} helper ${id}`, () => s.helper!({ id, action, processId, processName: target.name }))
+      }
+      return { ok: false, message: 'unknown action' }
+    },
+
+    async action(name: string, processId: number, actionName: string): Promise<Result> {
+      const s = servers.get(name)
+      const target = s && processes(s).find(p => p.id === processId)
+      if (!s?.online || !target?.actions.includes(actionName)) return { ok: false, message: 'no such action' }
+      return command(`${name} action ${actionName} ${processId}`, () =>
+        s.send!({ channel: 'trigger:action', payload: { action_name: actionName, process_id: processId, app_name: target.name } }))
+    },
+
+    profile(name: string, processId: number, type: 'cpu' | 'heap', seconds: number): Result {
+      const s = servers.get(name)
+      const target = s && processes(s).find(p => p.id === processId)
+      if (!s?.online || !target) return { ok: false, message: 'no such process on a connected server' }
+      const action = type === 'cpu' ? 'km:cpu:profiling' : 'km:heap:sampling'
+      const trigger = (step: string, opts = {}) =>
+        s.send?.({ channel: 'trigger:action', payload: { action_name: `${action}:${step}`, process_id: processId, app_name: target.name, opts } })
+      trigger('start', { timeout: seconds * 1000 })
+      setTimeout(() => trigger('stop'), seconds * 1000).unref()
+      return { ok: true, message: 'The profile appears in the list when it finishes. The app needs @pm2/io.' }
+    },
+
+    servers: () => [...servers.values()].filter(s => s.status).map(s => {
+      const host = s.status.data?.server ?? {}
       return {
-        name: server.name,
-        online: server.online,
+        name: s.name,
+        online: s.online,
+        offlineSince: s.offlineSince,
+        hasHelper: Boolean(s.helper),
+        host: s.host,
         server: {
           hostname: host.hostname, platform: host.platform, uptime: host.uptime, load: host.loadavg,
           totalMemory: host.total_mem, nodeVersion: host.node_version, pm2Version: host.pm2_version,
         },
-        processes: processes(server).map((p: any) => {
-          const recent = (server.history.get(p.id) ?? []).slice(-60)
-          return { ...p, recentCpu: recent.map(s => s.cpu), recentMemory: recent.map(s => s.memory) }
+        processes: processes(s).map(p => {
+          const recent = s.recent.get(p.id) ?? []
+          return { ...p, recentCpu: recent.map(r => r.cpu), recentMemory: recent.map(r => r.memory) }
         }),
       }
     }),
 
-    events: () => events,
-
-    process(serverName: string, id: number) {
-      const server = servers.get(serverName)
-      const found = server && processes(server).find((p: any) => p.id === id)
-      if (!server || !found) return
+    process(name: string, processId: number, rangeMs: number) {
+      const s = servers.get(name)
+      const found = s && processes(s).find(p => p.id === processId)
+      if (!s || !found) return
       return {
-        server: serverName,
-        online: server.online,
+        server: name,
+        online: s.online,
+        hasHelper: Boolean(s.helper),
         process: found,
-        history: server.history.get(id) ?? [],
-        events: events.filter(e => e.server === serverName && e.processId === id),
+        history: store.history(name, processId, found.name, rangeMs),
+        events: store.events(50, { server: name, pid: processId }),
       }
     },
   }
 }
+export type Monitor = ReturnType<typeof createMonitor>
