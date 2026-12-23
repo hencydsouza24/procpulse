@@ -18,9 +18,17 @@ Heap, event loop latency, active handles and active requests are collected by PM
 - Server CPU, memory and disk need the [helper](connecting-servers.md#helper).
 - Profiles need `@pm2/io` in the app.
 
+## PM2 settings
+
+With the helper, admins can open **Edit PM2 settings** on a process: memory limit, unstable restart cap, restart delay, crash backoff, kill timeout, scheduled restart, and instance count for cluster apps.
+
+- PM2 restarts the app to apply them; only changing the instance count does not.
+- They apply to every instance with that name.
+- An ecosystem file overrides them at the next deploy, and a reboot forgets them unless you run `pm2 save` on the server.
+
 ## Other pages
 
 - **Logs:** live tail of every server, with search.
 - **Errors and profiles:** exceptions grouped by message and stack frame; profile downloads.
-- **Alerts and uptime:** rules (process down, server offline, restart loop, CPU, memory) and HTTP or TCP checks. Each sends to its own webhook, and a recovery message follows.
+- **Alerts and uptime:** rules (process down, server offline, restart loop, CPU, memory, exceptions, custom metrics) and HTTP or TCP checks. Each sends to its own webhook, and a recovery message follows.
 - A server marked offline keeps showing its last known values.

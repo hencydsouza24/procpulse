@@ -85,13 +85,14 @@ export function openStore(path: string, { retentionDays = 30, maxLogs = 1_000_00
       queue.push(line)
       if (queue.length >= 1000) flush()
     },
-    logs({ server, pid, search, after, limit = 200 }: { server?: string; pid?: number; search?: string; after?: number; limit?: number }): LogLine[] {
+    logs({ server, pid, search, after, until, limit = 200 }: { server?: string; pid?: number; search?: string; after?: number; until?: number; limit?: number }): LogLine[] {
       flush()
       const where: string[] = []
       const args: (string | number)[] = []
       if (server) { where.push('server = ?'); args.push(server) }
       if (pid !== undefined) { where.push('pid = ?'); args.push(pid) }
       if (after) { where.push('id > ?'); args.push(after) }
+      if (until) { where.push('at <= ?'); args.push(until) }
       if (search) { where.push("line LIKE ? ESCAPE '!'"); args.push(`%${search.replace(/[!%_]/g, '!$&')}%`) }
       const rows = db.prepare(`SELECT id, at, server, process, pid AS processId, stream, line FROM logs
         ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY id DESC LIMIT ?`).all(...args, Math.min(limit, 1000))

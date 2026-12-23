@@ -26,6 +26,9 @@ export function createOidc(opts: OidcOptions, redirectUri: string) {
     })
 
   return {
+    /** Everyone the lists let in. On both lists means admin, as at sign-in. */
+    people: (): User[] => [...new Set([...admins, ...viewers])].map(name => ({ name, role: admins.has(name) ? 'admin' : 'viewer' })),
+
     async begin() {
       const flow = { verifier: client.randomPKCECodeVerifier(), state: client.randomState(), nonce: client.randomNonce(), expires: Date.now() + FLOW_MS }
       const url = client.buildAuthorizationUrl(await discover(), {

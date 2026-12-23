@@ -9,7 +9,7 @@ import Page from './Page.tsx';
 import {usePoll} from './usePoll.ts';
 import {send} from './api.ts';
 
-type Rule = {id: number; name: string; type: string; threshold: number; cooldown: number};
+type Rule = {id: number; name: string; type: string; threshold: number; cooldown: number; metric?: string};
 type Check = {id: number; name: string; kind: string; target: string; interval: number; timeout: number};
 
 const TYPES: Record<string, string> = {
@@ -18,13 +18,15 @@ const TYPES: Record<string, string> = {
   'restart-loop': 'Restarts in 10 minutes',
   cpu: 'CPU % at or above',
   memory: 'Memory MB at or above',
+  exception: 'Exception thrown',
+  metric: 'Custom metric at or above',
 };
-const needsThreshold = (type: string) => !['process-down', 'server-offline'].includes(type);
+const needsThreshold = (type: string) => !['process-down', 'server-offline', 'exception'].includes(type);
 
 export default function Alerts({isAdmin, onSignedOut}: {isAdmin: boolean; onSignedOut: () => void}) {
   const {data: rules = [], error} = usePoll<Rule[]>('/api/alerts', onSignedOut);
   const {data: checks = []} = usePoll<Check[]>('/api/checks', onSignedOut);
-  const [rule, setRule] = useState({name: '', type: 'process-down', threshold: '', webhook: ''});
+  const [rule, setRule] = useState({name: '', type: 'process-down', threshold: '', metric: '', webhook: ''});
   const [check, setCheck] = useState({name: '', kind: 'http', target: '', interval: '60', webhook: ''});
   const [failure, setFailure] = useState('');
 
@@ -46,7 +48,7 @@ export default function Alerts({isAdmin, onSignedOut}: {isAdmin: boolean; onSign
 
   const ruleColumns: TableColumn<Rule>[] = [
     {key: 'name', header: 'Name'},
-    {key: 'type', header: 'When', renderCell: r => <Text>{TYPES[r.type]}{needsThreshold(r.type) ? ` ${r.threshold}` : ''}</Text>},
+    {key: 'type', header: 'When', renderCell: r => <Text>{r.metric ? `${r.metric} at or above` : TYPES[r.type]}{needsThreshold(r.type) ? ` ${r.threshold}` : ''}</Text>},
     ...(isAdmin ? [{key: 'actions', header: '', align: 'end' as const, renderCell: (r: Rule) => remove('/api/alerts', r)}] : []),
   ];
   const checkColumns: TableColumn<Check>[] = [
@@ -66,6 +68,7 @@ export default function Alerts({isAdmin, onSignedOut}: {isAdmin: boolean; onSign
             <HStack gap={3} vAlign="end" wrap="wrap">
               <TextInput label="Name" value={rule.name} onChange={name => setRule({...rule, name})} />
               <Selector label="When" options={Object.entries(TYPES).map(([value, label]) => ({value, label}))} value={rule.type} onChange={type => setRule({...rule, type: type ?? 'process-down'})} />
+              {rule.type === 'metric' && <TextInput label="Metric name" value={rule.metric} onChange={metric => setRule({...rule, metric})} />}
               {needsThreshold(rule.type) && <TextInput label="Threshold" value={rule.threshold} onChange={threshold => setRule({...rule, threshold})} />}
               <TextInput label="Webhook address" type="password" value={rule.webhook} onChange={webhook => setRule({...rule, webhook})} />
               <Button label="Add rule" type="submit" variant="primary" />

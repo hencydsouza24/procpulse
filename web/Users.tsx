@@ -9,7 +9,7 @@ import Page from './Page.tsx';
 import {usePoll} from './usePoll.ts';
 import {send} from './api.ts';
 
-type User = {name: string; role: string};
+type User = {name: string; role: string; source: 'password' | 'sso'};
 
 export default function Users({me, onSignedOut}: {me: string; onSignedOut: () => void}) {
   const {data: users = [], error} = usePoll<User[]>('/api/users', onSignedOut);
@@ -36,17 +36,18 @@ export default function Users({me, onSignedOut}: {me: string; onSignedOut: () =>
   const columns: TableColumn<User>[] = [
     {key: 'name', header: 'Name'},
     {key: 'role', header: 'Role'},
+    {key: 'source', header: 'Signs in with', renderCell: user => <Text>{user.source === 'sso' ? 'Single sign-on' : 'Password'}</Text>},
     {
       key: 'actions',
       header: '',
       align: 'end',
-      renderCell: user => (user.name === me ? <Text color="secondary">you</Text> : <Button label="Delete" variant="ghost" onClick={() => remove(user)} />),
+      renderCell: user => (user.name === me ? <Text color="secondary">you</Text> : user.source === 'sso' ? <Text color="secondary">set in .env</Text> : <Button label="Delete" variant="ghost" onClick={() => remove(user)} />),
     },
   ];
 
   return (
     <Page title="Users" error={failure || error}>
-      <Text>Password logins. Saving an existing name replaces its password and role. Single sign-on accounts are set in the server configuration.</Text>
+      <Text>Both kinds have the same rights. Saving an existing name replaces its password and role. Single sign-on people are set in the server configuration.</Text>
       <form onSubmit={save}>
         <HStack gap={3} vAlign="end" wrap="wrap">
           <TextInput label="Name" value={name} onChange={setName} />

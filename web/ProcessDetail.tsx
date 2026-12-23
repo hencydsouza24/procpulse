@@ -12,6 +12,7 @@ import {MetadataList, MetadataListItem} from '@astryxdesign/core/MetadataList';
 import {Chart} from './Chart.tsx';
 import Events from './Events.tsx';
 import Controls from './Controls.tsx';
+import ProcessSettings from './ProcessSettings.tsx';
 import {LogView} from './Logs.tsx';
 import {usePoll} from './usePoll.ts';
 import {bytes, uptime, type Metrics, type Process, type MonitorEvent} from './format.ts';
@@ -73,6 +74,7 @@ export default function ProcessDetail({server, id, isAdmin, onSignedOut}: {serve
               <MetadataListItem label="Interpreter">{p.interpreter}</MetadataListItem>
             </MetadataList>
             {isAdmin && data.online && <Controls server={server} process={p} hasHelper={data.hasHelper} />}
+            {isAdmin && data.online && data.hasHelper && <ProcessSettings key={`${server}/${id}`} server={server} id={id} name={p.name} />}
             <HStack gap={3}>
               <Selector label="History" options={['1h', '24h', '7d', '30d']} value={range} onChange={v => setRange(v ?? '1h')} />
             </HStack>

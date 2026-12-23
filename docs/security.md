@@ -35,6 +35,12 @@ Procpulse can sign people in through any OpenID Connect provider, so it needs no
 
 Only emails on one of the two lists get in; with both empty nobody does. The password form is shown only if local users exist. Signing out ends the Procpulse session, not the one at your provider.
 
+Both kinds of account have the same rights for their role. They differ in this:
+
+- One person with both is two separate accounts, and actions are recorded under whichever name signed in.
+- Deleting a local user signs them out at once. Someone removed at your provider stays signed in here until their session ends (up to 7 days) or Procpulse restarts.
+- A local user can still sign in with a password, skipping your provider and its two-factor check. For single sign-on only, delete the local users.
+
 ### tinyauth
 
 Add to the tinyauth service, then restart it:

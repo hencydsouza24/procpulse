@@ -14,14 +14,14 @@ Disconnect with `pm2 unlink`.
 
 ## Helper
 
-PM2's own agent cannot stop or delete processes, or report host CPU and disk. The helper does. After `pm2 link`, on the same machine (Node 22 or newer):
+PM2's own agent cannot stop, delete or configure processes, or report host CPU and disk. The helper does. After `pm2 link`, on the same machine (Node 22 or newer):
 
 ```sh
 curl -fsSLO https://procpulse.example.com/helper.mjs
 pm2 start helper.mjs --name procpulse-helper
 ```
 
-It reads the address and keys that `pm2 link` saved, only connects outward, and only runs `pm2 stop` or `pm2 delete`. Read the file before running it: it has the same rights over PM2 as you do.
+It reads the address and keys that `pm2 link` saved, only connects outward, and only runs `pm2 stop`, `pm2 delete`, `pm2 scale` and `pm2 restart` with a fixed list of options. After updating Procpulse, download it again and run `pm2 restart procpulse-helper`. Read the file before running it: it has the same rights over PM2 as you do.
 
 ## Things to know
 

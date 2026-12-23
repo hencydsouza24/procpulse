@@ -126,8 +126,20 @@ export function createMonitor(store: Store) {
     }
   }
 
+  const viaHelper = async (name: string, processId: number, action: string, settings?: unknown): Promise<Result> => {
+    const s = servers.get(name)
+    const target = s && processes(s).find(p => p.id === processId)
+    if (!s?.online || !target) return { ok: false, message: 'no such process on a connected server' }
+    if (!s.helper) return { ok: false, message: `${action} needs the Procpulse helper on this server` }
+    const id = ++nextCommand
+    const result = await command(`${name} helper ${id}`, () => s.helper!({ id, action, processId, processName: target.name, settings }))
+    return result.message === 'not allowed' ? { ok: false, message: 'the helper on this server is too old, download it again' } : result
+  }
+
   return {
     record,
+    settings: (name: string, processId: number) => viaHelper(name, processId, 'settings'),
+    configure: (name: string, processId: number, settings: unknown) => viaHelper(name, processId, 'configure', settings),
     agent(name: string, send: Send) {
       const s = server(name)
       Object.assign(s, { online: true, offlineSince: undefined, send })
@@ -152,7 +164,7 @@ export function createMonitor(store: Store) {
             const n = (v: unknown) => Number(v) || 0
             s.host = { cpu: n(message.cpu), memoryUsed: n(message.memoryUsed), memoryTotal: n(message.memoryTotal), diskUsed: n(message.diskUsed), diskTotal: n(message.diskTotal) }
           } else if (message?.type === 'result') {
-            settle(`${name} helper ${message.id}`, { ok: Boolean(message.ok), message: message.message && String(message.message).slice(0, 300) })
+            settle(`${name} helper ${message.id}`, { ok: Boolean(message.ok), message: message.message && String(message.message).slice(0, 300), data: capped(message.data) })
           }
         },
         close() {
@@ -171,11 +183,7 @@ export function createMonitor(store: Store) {
         return command(`${name} pm2 ${method} ${processId}`, () =>
           s.send!({ channel: 'trigger:pm2:action', payload: { method_name: method, parameters: { name: processId } } }))
       }
-      if (action === 'stop' || action === 'delete') {
-        if (!s.helper) return { ok: false, message: `${action} needs the Procpulse helper on this server` }
-        const id = ++nextCommand
-        return command(`${name} helper ${id}`, () => s.helper!({ id, action, processId, processName: target.name }))
-      }
+      if (action === 'stop' || action === 'delete') return viaHelper(name, processId, action)
       return { ok: false, message: 'unknown action' }
     },
 

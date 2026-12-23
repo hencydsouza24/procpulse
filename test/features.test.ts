@@ -73,3 +73,14 @@ test('a profile the agent sends can be listed and downloaded by admins', async t
   assert.equal(await res.text(), '{"nodes":[]}')
   assert.equal((await fetch(`${url}/api/profile?id=${profile.id}`, { headers: { cookie: viewer } })).status, 403)
 })
+
+test('logs can be cut off at a moment, to show what led up to an error', async t => {
+  const app = await connected(t)
+  const start = Date.now()
+  for (const at of [1000, 2000, 3000]) {
+    app.agent.send({ channel: 'logs', payload: { at: start + at, process: { name: 'api', pm_id: 0 }, log_type: 'out', data: 'line ' + at } })
+  }
+  await eventually(() => app.read('/api/logs?q=line'), l => l.length === 3)
+  const lines = await app.read('/api/logs?q=line&until=' + (start + 2500))
+  assert.deepEqual(lines.map((l: any) => l.line), ['line 1000', 'line 2000'])
+})

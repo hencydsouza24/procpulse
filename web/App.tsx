@@ -76,7 +76,7 @@ export default function App() {
       ) : hash === '#/users' && me ? (
         <Users me={me.name} onSignedOut={signedOut} />
       ) : (
-        <Overview onSignedOut={signedOut} />
+        <Overview isAdmin={isAdmin} onSignedOut={signedOut} />
       )}
     </AppShell>
   );

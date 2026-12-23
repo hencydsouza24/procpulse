@@ -11,9 +11,10 @@ import {clock, type Server} from './format.ts';
 type Line = {id: number; at: number; server: string; process: string; stream: string; line: string};
 
 /** Live tail. With `server` and `id` it shows one process, otherwise everything, with a server filter. */
-export function LogView({server, id, onSignedOut}: {server?: string; id?: number; onSignedOut: () => void}) {
+export function LogView({server, id, until, onSignedOut}: {server?: string; id?: number; until?: number; onSignedOut: () => void}) {
   const [search, setSearch] = useState('');
-  const query = new URLSearchParams({limit: '500'});
+  const query = new URLSearchParams({limit: until ? '30' : '500'});
+  if (until) query.set('until', String(until));
   if (server) query.set('server', server);
   if (id !== undefined) query.set('id', String(id));
   if (search) query.set('q', search);

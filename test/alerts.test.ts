@@ -55,6 +55,34 @@ test('a failing uptime check alerts once and recovers', { timeout: 20_000 }, asy
   await seen(hook.texts, 2)
 })
 
+const exception = (message: string) => ({ channel: 'process:exception', payload: { process: { name: 'api', pm_id: 0 }, data: { message, stack: 'Error: x\n    at run (app.js:1:1)' } } })
+
+test('an exception alerts once per cooldown, with no recovery message', { timeout: 20_000 }, async t => {
+  const app = await connected(t)
+  const hook = await receiver(t)
+  app.agent.send(exception('before the rule existed'))
+  await eventually(() => app.read('/api/events'), e => e.length === 1)
+  await app.post('/api/alerts', { name: 'errors', type: 'exception', webhook: hook.url, cooldown: 60 })
+  app.agent.send(exception('payment timed out'))
+  await seen(hook.texts, 1)
+  app.agent.send(exception('payment timed out again'))
+  await new Promise(resolve => setTimeout(resolve, 700))
+  assert.equal(hook.texts.length, 1)
+  assert.match(hook.texts[0], /^errors: api on web-1 threw: payment timed out$/)
+})
+
+test('a custom metric over its threshold alerts; the metric name is required', { timeout: 20_000 }, async t => {
+  const app = await connected(t)
+  const hook = await receiver(t)
+  assert.equal((await app.post('/api/alerts', { name: 'q', type: 'metric', threshold: 100, webhook: hook.url })).status, 400)
+  await app.post('/api/alerts', { name: 'q', type: 'metric', metric: 'Queue depth', threshold: 100, webhook: hook.url })
+  const message = status('online')
+  message.payload.data.process[0].axm_monitor = { 'Queue depth': { value: 250 } }
+  app.agent.send(message)
+  await seen(hook.texts, 1)
+  assert.match(hook.texts[0], /Queue depth at or above 100/)
+})
+
 test('bad rules and checks are refused', { timeout: 20_000 }, async t => {
   const app = await boot(t)
   const status = async (path: string, body: unknown) => (await app.post(path, body)).status

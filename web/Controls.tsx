@@ -47,7 +47,7 @@ export default function Controls({server, process, hasHelper}: {server: string; 
           <Button key={name} label={name} variant="ghost" isDisabled={Boolean(busy)} onClick={() => run(name, '/api/action', {name}, `Run ${name} on ${process.name}?`)} />
         ))}
       </HStack>
-      {!hasHelper && <Banner status="info" title="Stop and delete need the Procpulse helper on this server. See Server keys for the command." />}
+      {!hasHelper && <Banner status="info" title="Stop, delete and PM2 settings need the Procpulse helper on this server. See Server keys for the command." />}
       {outcome && <Banner status={outcome.ok ? 'success' : 'error'} title={outcome.message} />}
     </VStack>
   );

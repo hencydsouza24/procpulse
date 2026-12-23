@@ -178,12 +178,15 @@ export async function start(opts: Options) {
 
         switch (route) {
           case 'GET /api/me': return reply(200, user)
-          case 'GET /api/users': return user.role === 'admin' ? reply(200, users.list()) : reply(403, { msg: 'admins only' })
+          case 'GET /api/users': return user.role !== 'admin' ? reply(403, { msg: 'admins only' }) : reply(200, [
+            ...users.list().map(u => ({ ...u, source: 'password' })),
+            ...(oidc?.people() ?? []).map(u => ({ ...u, source: 'sso' })),
+          ])
           case 'GET /api/servers': return reply(200, monitor.servers())
           case 'GET /api/events': return reply(200, store.events())
           case 'GET /api/issues': return reply(200, store.issues())
           case 'GET /api/logs':
-            return reply(200, store.logs({ server: q('server'), pid: num('id'), search: q('q'), after: num('after'), limit: num('limit') || undefined }))
+            return reply(200, store.logs({ server: q('server'), pid: num('id'), search: q('q'), after: num('after'), until: num('until'), limit: num('limit') || undefined }))
           case 'GET /api/process': {
             const found = monitor.process(q('server') ?? '', num('id') ?? NaN, RANGES[q('range') ?? '1h'] ?? RANGES['1h'])
             return found ? reply(200, found) : reply(404, { msg: 'no such process' })
@@ -200,6 +203,15 @@ export async function start(opts: Options) {
             const [server, id] = target()
             const result = await monitor.control(server, id, String(body?.action))
             audit(user.name, server, id, String(body?.action).slice(0, 20), result)
+            return reply(200, result)
+          }
+          case 'GET /api/config':
+            if (user.role !== 'admin') return reply(403, { msg: 'admins only' })
+            return reply(200, await monitor.settings(q('server') ?? '', num('id') ?? NaN))
+          case 'POST /api/config': {
+            const [server, id] = target()
+            const result = await monitor.configure(server, id, body?.settings)
+            audit(user.name, server, id, `settings ${JSON.stringify(body?.settings ?? null).slice(0, 200)}`, result)
             return reply(200, result)
           }
           case 'POST /api/action': {

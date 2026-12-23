@@ -5,9 +5,10 @@ import {Card} from '@astryxdesign/core/Card';
 import {Text, Heading} from '@astryxdesign/core/Text';
 import {StatusDot} from '@astryxdesign/core/StatusDot';
 import {Link} from '@astryxdesign/core/Link';
+import {Button} from '@astryxdesign/core/Button';
 import {Banner} from '@astryxdesign/core/Banner';
 import {MetadataList, MetadataListItem} from '@astryxdesign/core/MetadataList';
-import {Table, type TableColumn} from '@astryxdesign/core/Table';
+import {Table, pixel, type TableColumn} from '@astryxdesign/core/Table';
 import {useMediaQuery} from '@astryxdesign/core/hooks';
 import {Sparkline} from './Chart.tsx';
 import Events from './Events.tsx';
@@ -70,7 +71,7 @@ function ServerCard({server}: {server: Server}) {
   );
 }
 
-export default function Overview({onSignedOut}: {onSignedOut: () => void}) {
+export default function Overview({isAdmin, onSignedOut}: {isAdmin: boolean; onSignedOut: () => void}) {
   const {data: servers = [], error} = usePoll<Server[]>('/api/servers', onSignedOut);
   const {data: events = []} = usePoll<MonitorEvent[]>('/api/events', onSignedOut);
   const rows: Row[] = servers.flatMap(server =>
@@ -78,6 +79,14 @@ export default function Overview({onSignedOut}: {onSignedOut: () => void}) {
   );
 
   const isNarrow = useMediaQuery('(max-width: 900px)');
+  const shown = isNarrow ? columns.filter(c => ['name', 'state', 'cpu', 'memory'].includes(c.key)) : columns;
+  const manage: TableColumn<Row> = {
+    key: 'manage',
+    header: '',
+    align: 'end',
+    width: pixel(110),
+    renderCell: row => <Button label={isAdmin ? 'Manage' : 'Details'} size="sm" variant="secondary" href={processHref(row.server, row.id)} />,
+  };
 
   return (
     <Layout
@@ -90,7 +99,7 @@ export default function Overview({onSignedOut}: {onSignedOut: () => void}) {
             <Grid columns={{minWidth: 320}} gap={3}>
               {servers.map(server => <ServerCard key={server.name} server={server} />)}
             </Grid>
-            <Table<Row> data={rows} columns={isNarrow ? columns.filter(c => ['name', 'state', 'cpu', 'memory'].includes(c.key)) : columns} idKey="key" density="compact" dividers="rows" hasHover />
+            <Table<Row> data={rows} columns={[...shown, manage]} idKey="key" density="compact" dividers="rows" hasHover />
             {isNarrow && <Events events={events} />}
           </VStack>
         </LayoutContent>

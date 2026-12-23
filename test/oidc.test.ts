@@ -58,6 +58,18 @@ test('an allowlisted email signs in through the provider with its role and no pa
   assert.deepEqual(await (await go(url + '/api/me', session)).json(), { name: 'boss@example.com', role: 'admin' })
 })
 
+test('single sign-on admins have the same rights, and appear beside local users', async t => {
+  const { url, idp } = await boot(t, 'boss@example.com')
+  const { session } = await signIn(url, idp)
+  const post = (path: string, body: unknown) => fetch(url + path, { method: 'POST', headers: { cookie: session!, 'content-type': 'application/json' }, body: JSON.stringify(body) })
+  assert.equal((await post('/api/keys', { label: 'web' })).status, 200)
+  assert.equal((await post('/api/tokens', { name: 'bot', role: 'viewer' })).status, 200)
+  assert.deepEqual(await (await go(url + '/api/users', session)).json(), [
+    { name: 'boss@example.com', role: 'admin', source: 'sso' },
+    { name: 'intern@example.com', role: 'viewer', source: 'sso' },
+  ])
+})
+
 test('a viewer email gets the viewer role', async t => {
   const { url, idp } = await boot(t, 'intern@example.com')
   const { session } = await signIn(url, idp)

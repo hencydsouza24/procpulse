@@ -1,3 +1,4 @@
+import {useState} from 'react';
 import {VStack, HStack} from '@astryxdesign/core/Stack';
 import {Text} from '@astryxdesign/core/Text';
 import {Link} from '@astryxdesign/core/Link';
@@ -5,6 +6,7 @@ import {CodeBlock} from '@astryxdesign/core/CodeBlock';
 import {List, ListItem} from '@astryxdesign/core/List';
 import {Button} from '@astryxdesign/core/Button';
 import Page from './Page.tsx';
+import {LogView} from './Logs.tsx';
 import {usePoll} from './usePoll.ts';
 import {bytes, processHref} from './format.ts';
 
@@ -14,6 +16,7 @@ type Profile = {id: number; at: number; server: string; process: string; type: s
 export default function Errors({isAdmin, onSignedOut}: {isAdmin: boolean; onSignedOut: () => void}) {
   const {data: issues = [], error} = usePoll<Issue[]>('/api/issues', onSignedOut);
   const {data: profiles = []} = usePoll<Profile[]>('/api/profiles', onSignedOut);
+  const [open, setOpen] = useState('');
   const when = (at: number) => new Date(at).toLocaleString();
 
   return (
@@ -33,6 +36,14 @@ export default function Errors({isAdmin, onSignedOut}: {isAdmin: boolean; onSign
                 </HStack>
                 <Text>{issue.message}</Text>
                 {issue.stack && <CodeBlock code={issue.stack} isWrapped width="100%" />}
+                <HStack>
+                  <Button
+                    label={open === issue.fingerprint ? 'Hide logs' : 'Logs before the last one'}
+                    variant="ghost"
+                    onClick={() => setOpen(open === issue.fingerprint ? '' : issue.fingerprint)}
+                  />
+                </HStack>
+                {open === issue.fingerprint && <LogView server={issue.server} id={issue.processId} until={issue.last} onSignedOut={onSignedOut} />}
               </VStack>
             }
           />

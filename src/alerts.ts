@@ -4,13 +4,13 @@ import type { ApiHandler } from './api.ts'
 import type { Monitor } from './monitor.ts'
 import type { Store } from './store.ts'
 
-type Rule = { id: number; name: string; type: string; threshold: number; cooldown: number; webhook: string }
+type Rule = { id: number; name: string; type: string; threshold: number; cooldown: number; webhook: string; metric: string | null }
 type Check = { id: number; name: string; kind: 'http' | 'tcp'; target: string; interval: number; timeout: number; webhook: string }
 type Subject = { server: string; process: string; processId: number }
 
 const TICK_MS = 250
 const LOOP_WINDOW_MS = 10 * 60 * 1000
-const TYPES = ['process-down', 'server-offline', 'restart-loop', 'cpu', 'memory']
+const TYPES = ['process-down', 'server-offline', 'restart-loop', 'cpu', 'memory', 'exception', 'metric']
 
 const isWebUrl = (value: unknown) => /^https?:\/\/./.test(String(value)) && URL.canParse(String(value))
 
@@ -35,6 +35,10 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor) {
     CREATE TABLE IF NOT EXISTS alert_rules (id INTEGER PRIMARY KEY, name TEXT, type TEXT, threshold REAL, cooldown REAL, webhook TEXT);
     CREATE TABLE IF NOT EXISTS uptime_checks (id INTEGER PRIMARY KEY, name TEXT, kind TEXT, target TEXT, interval REAL, timeout REAL, webhook TEXT);
   `)
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('alert_rules') WHERE name = 'metric'").get()) db.exec('ALTER TABLE alert_rules ADD COLUMN metric TEXT')
+  // Only exceptions that arrive from now on alert.
+  let lastEvent = (db.prepare('SELECT MAX(rowid) AS id FROM events').get() as { id: number | null }).id ?? 0
+  const newExceptions = db.prepare("SELECT rowid, server, process, pid AS processId, message FROM events WHERE type = 'exception' AND rowid > ? ORDER BY rowid")
   // shortcut: alert state lives in memory, so a restart can repeat an alert that is still true.
   const state = new Map<string, { alerted: boolean; sentAt: number }>()
   const restarts = new Map<string, { at: number; count: number }[]>()
@@ -70,11 +74,23 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor) {
     return count - seen[0].count
   }
 
+  /** An exception is a moment, not a state: no recovery, one message per process per cooldown. */
+  const reportException = (rule: Rule, e: Subject & { message: string }) => {
+    const key = `rule ${rule.id} ${e.server} ${e.process}`
+    if (Date.now() - (state.get(key)?.sentAt ?? 0) < rule.cooldown * 1000) return
+    state.set(key, { alerted: false, sentAt: Date.now() })
+    notify(rule.webhook, `${rule.name}: ${e.process} on ${e.server} threw: ${e.message}`, { server: e.server, process: e.process, processId: e.processId })
+  }
+
   const evaluate = () => {
+    const exceptions = newExceptions.all(lastEvent) as (Subject & { rowid: number; message: string })[]
+    lastEvent = exceptions.at(-1)?.rowid ?? lastEvent
     const rules = db.prepare('SELECT * FROM alert_rules').all() as Rule[]
+    for (const rule of rules) if (rule.type === 'exception') for (const e of exceptions) reportException(rule, e)
     if (!rules.length) return
     for (const s of monitor.servers()) {
       for (const rule of rules) {
+        if (rule.type === 'exception') continue
         const server = { server: s.name, process: '', processId: -1 }
         if (rule.type === 'server-offline') {
           report(`rule ${rule.id} ${s.name}`, !s.online, rule, `${rule.name}: ${s.name} is offline`, server)
@@ -87,6 +103,7 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor) {
             rule.type === 'process-down' ? [p.status !== 'online', `is ${p.status}`]
             : rule.type === 'restart-loop' ? [recentRestarts(key, p.restarts) >= rule.threshold, `restarted ${rule.threshold} or more times in 10 minutes`]
             : rule.type === 'cpu' ? [p.cpu >= rule.threshold, `CPU at or above ${rule.threshold}%`]
+            : rule.type === 'metric' ? [(p.metrics[rule.metric!] ?? -Infinity) >= rule.threshold, `${rule.metric} at or above ${rule.threshold}`]
             : [p.memory >= rule.threshold * 1024 * 1024, `memory at or above ${rule.threshold} MB`]
           report(key, failing, rule, `${rule.name}: ${p.name} on ${s.name} ${what}`, { server: s.name, process: p.name, processId: p.id })
         }
@@ -109,7 +126,7 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor) {
   const timer = setInterval(() => { evaluate(); runChecks() }, TICK_MS)
 
   const tables = {
-    alerts: { table: 'alert_rules', columns: ['name', 'type', 'threshold', 'cooldown', 'webhook'] },
+    alerts: { table: 'alert_rules', columns: ['name', 'type', 'threshold', 'cooldown', 'webhook', 'metric'] },
     checks: { table: 'uptime_checks', columns: ['name', 'kind', 'target', 'interval', 'timeout', 'webhook'] },
   }
 
@@ -119,6 +136,7 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor) {
     if (kind === 'alerts') {
       if (!TYPES.includes(v.type)) return 'unknown alert type'
       if (!atLeast(v.threshold, 0) || !atLeast(v.cooldown, 0)) return 'threshold and cooldown must be numbers, 0 or more'
+      if (v.type === 'metric' && !v.metric) return 'give the metric name'
       return
     }
     const target = v.kind === 'http' ? isWebUrl(v.target) : v.kind === 'tcp' && /^[^\s/]+:\d{1,5}$/.test(v.target) && URL.canParse('tcp://' + v.target)
@@ -134,9 +152,12 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor) {
     if (method === 'GET') return [200, db.prepare(`SELECT id, ${columns.filter(c => c !== 'webhook')} FROM ${table} ORDER BY id`).all()]
     if (method === 'POST') {
       const v = { threshold: 0, cooldown: 300, interval: 60, timeout: 10, ...body }
+      v.metric = v.type === 'metric' ? String(v.metric ?? '').trim().slice(0, 100) : null
       v.name = String(v.name ?? '').trim().slice(0, 60)
       const problem = invalid(kind, v)
       if (problem) return [400, { msg: problem }]
+      // Handles what already arrived, so a new rule does not alert on it.
+      evaluate()
       const added = db.prepare(`INSERT INTO ${table} (${columns}) VALUES (${columns.map(() => '?')})`).run(...columns.map(c => v[c]))
       return [200, { id: Number(added.lastInsertRowid) }]
     }
