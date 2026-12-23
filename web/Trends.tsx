@@ -1,4 +1,4 @@
-import {useState, type KeyboardEvent, type PointerEvent, type ReactNode} from 'react';
+import {useState} from 'react';
 import {VStack, HStack} from '@astryxdesign/core/Stack';
 import {Grid} from '@astryxdesign/core/Grid';
 import {Card} from '@astryxdesign/core/Card';
@@ -6,96 +6,16 @@ import {Text, Heading} from '@astryxdesign/core/Text';
 import {Link} from '@astryxdesign/core/Link';
 import {Skeleton} from '@astryxdesign/core/Skeleton';
 import RangeControl from './RangeControl.tsx';
+import {COLORS, HEIGHT, Lines, Plot, WIDTH, when, type Values} from './Plot.tsx';
 import {usePoll} from './usePoll.ts';
 import {bytes, processHref} from './format.ts';
 
-type Values = (number | null)[];
-type Series = {name: string; values: Values};
 type TrendData = {
   at: number[];
   processes: {server: string; id: number; name: string; cpu: Values; memory: Values; online: Values; uptime: number}[];
   hosts: {server: string; cpu: Values; memory: Values; disk: Values}[];
   exceptions: number[]; starts: number[]; out: number[]; err: number[];
 };
-
-// This order passes the colour-blindness checks in light and dark, so keep it.
-const COLORS = ['blue', 'brown', 'cyan', 'red', 'purple'].map(c => `var(--color-data-categorical-${c})`);
-const WIDTH = 600;
-const HEIGHT = 140;
-const when = (at: number) => new Date(at).toLocaleString([], {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
-
-/** Title, legend with the values under the pointer (or the latest), the plot, and its time span. */
-function Plot({title, at, series, colors, format, top, children}: {
-  title: string; at: number[]; series: Series[]; colors: string[]; format: (v: number) => string; top: number; children: ReactNode;
-}) {
-  const [cursor, setCursor] = useState<number>();
-  const last = at.length - 1;
-  const clamp = (i: number) => Math.min(Math.max(i, 0), last);
-  const track = (event: PointerEvent<SVGSVGElement>) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    setCursor(clamp(Math.floor(((event.clientX - box.left) / box.width) * at.length)));
-  };
-  const keys = (event: KeyboardEvent) => {
-    const step = {ArrowLeft: -1, ArrowRight: 1}[event.key];
-    if (step) setCursor(clamp((cursor ?? last) + step));
-  };
-  const shown = (values: Values) => (cursor === undefined ? values.findLast(v => v !== null) : values[cursor]);
-  const x = (((cursor ?? 0) + 0.5) / at.length) * WIDTH;
-
-  return (
-    <Card>
-      <VStack gap={2}>
-        <HStack hAlign="between" gap={2}>
-          <Text type="label">{title}</Text>
-          <Text type="supporting" color="secondary">top {format(top)}</Text>
-        </HStack>
-        <HStack gap={3} wrap="wrap">
-          {series.map((s, i) => {
-            const value = shown(s.values);
-            return (
-              <HStack key={s.name} gap={1} vAlign="center">
-                <svg width={10} height={10} aria-hidden><rect width={10} height={10} rx={2} fill={colors[i]} /></svg>
-                <Text type="supporting">{s.name} {value === null || value === undefined ? '-' : format(value)}</Text>
-              </HStack>
-            );
-          })}
-        </HStack>
-        <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} width="100%" height={HEIGHT} preserveAspectRatio="none" role="img" tabIndex={0}
-          aria-label={`${title}. ${series.map(s => `${s.name}: ${format(shown(s.values) ?? 0)}`).join(', ')}. Arrow keys move through time.`}
-          onPointerMove={track} onPointerLeave={() => setCursor(undefined)} onKeyDown={keys} onBlur={() => setCursor(undefined)}>
-          {[0.5, 1].map(y => <line key={y} x1={0} x2={WIDTH} y1={HEIGHT * y - 1} y2={HEIGHT * y - 1} stroke="var(--color-border)" vectorEffect="non-scaling-stroke" />)}
-          {children}
-          {cursor !== undefined && <line x1={x} x2={x} y1={0} y2={HEIGHT} stroke="var(--color-border-emphasized)" vectorEffect="non-scaling-stroke" />}
-        </svg>
-        <HStack hAlign="between">
-          <Text type="supporting" color="secondary">{when(at[0])}</Text>
-          {cursor !== undefined && <Text type="supporting">{when(at[cursor])}</Text>}
-          <Text type="supporting" color="secondary">now</Text>
-        </HStack>
-      </VStack>
-    </Card>
-  );
-}
-
-function Lines({title, at, series, format, max}: {title: string; at: number[]; series: Series[]; format: (v: number) => string; max?: number}) {
-  const top = max ?? Math.max(1, ...series.flatMap(s => s.values.map(v => v ?? 0)));
-  const line = (values: Values) => {
-    let path = '';
-    values.forEach((v, i) => {
-      if (v === null) return;
-      const point = `${((i + 0.5) / values.length) * WIDTH},${HEIGHT - 2 - (v / top) * (HEIGHT - 4)}`;
-      const isStart = i === 0 || values[i - 1] === null;
-      // A lone reading gets a short dash, or it would not show.
-      path += (isStart ? `M${point}` : `L${point}`) + (isStart && (values[i + 1] ?? null) === null ? 'h4' : '');
-    });
-    return path;
-  };
-  return (
-    <Plot title={title} at={at} series={series} colors={COLORS} format={format} top={top}>
-      {series.map((s, i) => <path key={s.name} d={line(s.values)} fill="none" stroke={COLORS[i]} strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />)}
-    </Plot>
-  );
-}
 
 function Bars({title, at, series, colors}: {title: string; at: number[]; series: {name: string; values: number[]}[]; colors: string[]}) {
   const top = Math.max(1, ...at.map((_, i) => series.reduce((sum, s) => sum + s.values[i], 0)));

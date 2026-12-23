@@ -2,7 +2,7 @@ import {useCallback, useEffect, useState} from 'react';
 import {AppShell} from '@astryxdesign/core/AppShell';
 import {SideNav, SideNavHeading, SideNavItem, SideNavSection} from '@astryxdesign/core/SideNav';
 import {Icon} from '@astryxdesign/core/Icon';
-import {Bell, Bot, Bug, KeyRound, LayoutDashboard, LogOut, ScrollText, Users as UsersIcon} from 'lucide-react';
+import {Bell, Bot, Bug, ChartLine, KeyRound, LayoutDashboard, LogOut, ScrollText, Users as UsersIcon} from 'lucide-react';
 import Login from './Login.tsx';
 import Overview from './Overview.tsx';
 import ProcessDetail from './ProcessDetail.tsx';
@@ -12,6 +12,7 @@ import Keys from './Keys.tsx';
 import Users from './Users.tsx';
 import Tokens from './Tokens.tsx';
 import Alerts from './Alerts.tsx';
+import Dashboards from './Dashboards.tsx';
 
 function useHash() {
   const [hash, setHash] = useState(location.hash);
@@ -25,6 +26,7 @@ function useHash() {
 
 const PAGES = [
   {section: 'Monitor', label: 'Overview', href: '#/', icon: LayoutDashboard},
+  {section: 'Monitor', label: 'Dashboards', href: '#/dashboards', icon: ChartLine},
   {section: 'Monitor', label: 'Logs', href: '#/logs', icon: ScrollText},
   {section: 'Monitor', label: 'Errors and profiles', href: '#/errors', icon: Bug},
   {section: 'Monitor', label: 'Alerts and uptime', href: '#/alerts', icon: Bell},
@@ -47,7 +49,10 @@ export default function App() {
     fetch('/api/me').then(async r => (r.ok ? setMe(await r.json()) : signedOut()));
   }, [isSignedOut, signedOut]);
 
-  const page = PAGES.find(p => p.href === hash);
+  const [isDashboards, dashboard] = /^#\/dashboards(?:\/(\d+))?$/.exec(hash) ?? [];
+  // A process page belongs to the overview it was opened from.
+  const current = server ? '#/' : isDashboards ? '#/dashboards' : hash || '#/';
+  const page = PAGES.find(p => p.href === current);
   useEffect(() => {
     document.title = server ? 'Process · Procpulse' : page && page.href !== '#/' ? `${page.label} · Procpulse` : 'Procpulse';
   }, [page, server]);
@@ -56,8 +61,6 @@ export default function App() {
 
   const isAdmin = me?.role === 'admin';
   const signOut = () => fetch('/api/logout', {method: 'POST'}).then(signedOut);
-  // A process page belongs to the overview it was opened from.
-  const current = server ? '#/' : hash || '#/';
   const items = (section: string) =>
     PAGES.filter(p => p.section === section).map(p => <SideNavItem key={p.href} label={p.label} href={p.href} icon={<Icon icon={p.icon} />} isSelected={current === p.href} />);
 
@@ -77,6 +80,8 @@ export default function App() {
       }>
       {server ? (
         <ProcessDetail key={`${server}/${id}`} server={decodeURIComponent(server)} id={Number(id)} isAdmin={isAdmin} onSignedOut={signedOut} />
+      ) : isDashboards ? (
+        <Dashboards id={dashboard ? Number(dashboard) : undefined} isAdmin={isAdmin} onSignedOut={signedOut} />
       ) : hash === '#/logs' ? (
         <Logs onSignedOut={signedOut} />
       ) : hash === '#/errors' ? (
