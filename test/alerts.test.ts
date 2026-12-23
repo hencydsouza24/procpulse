@@ -83,6 +83,30 @@ test('a custom metric over its threshold alerts; the metric name is required', {
   assert.match(hook.texts[0], /Queue depth at or above 100/)
 })
 
+test('an OpenTelemetry metric alerts for each set of labels, and only for the chosen apps', { timeout: 20_000 }, async t => {
+  const app = await boot(t)
+  const hook = await receiver(t)
+  const send = (service: string, values: Record<string, number>, minutesAgo = 1) => fetch(app.url + '/v1/metrics', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-km-public': 'pub', 'x-km-secret': 'sec' },
+    body: JSON.stringify({ resourceMetrics: [{ resource: { attributes: [{ key: 'service.name', value: { stringValue: service } }] }, scopeMetrics: [{ metrics: [{ name: 'queue.depth', gauge: {
+      dataPoints: Object.entries(values).map(([queue, asDouble]) => ({ asDouble, timeUnixNano: `${Date.now() - minutesAgo * 60_000}000000`, attributes: [{ key: 'queue', value: { stringValue: queue } }] })),
+    } }] }] }] }),
+  })
+  const rule = { name: 'queue', type: 'otel-metric', metric: 'queue.depth', threshold: 100, cooldown: 60, webhook: hook.url }
+  assert.equal((await app.post('/api/alerts', { ...rule, metric: '' })).status, 400)
+  assert.equal((await app.post('/api/alerts', { ...rule, action: 'restart' })).status, 400)
+  await app.post('/api/alerts', { ...rule, processes: ['shop'] })
+  await send('shop', { mail: 250, sms: 3 })
+  await send('other', { mail: 999 })
+  // Too old to say anything about now.
+  await send('shop', { fax: 999 }, 30)
+  await seen(hook.texts, 1)
+  await new Promise(resolve => setTimeout(resolve, 1500))
+  assert.deepEqual(hook.texts, ['queue: queue.depth (queue=mail) of shop at or above 100, now 250'])
+  const [event] = await app.read('/api/events')
+  assert.deepEqual([event.server, event.process, event.type], ['OpenTelemetry', 'shop', 'alert'])
+})
+
 test('bad rules and checks are refused', { timeout: 20_000 }, async t => {
   const app = await boot(t)
   const status = async (path: string, body: unknown) => (await app.post(path, body)).status

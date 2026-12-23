@@ -57,12 +57,12 @@ export async function start(opts: Options) {
   const store = openStore(opts.dbPath, { retentionDays: opts.retentionDays })
   const monitor = createMonitor(store, helper && createHash('sha256').update(helper.body).digest('hex'))
   const notifier = createNotifier(store, opts.smtp, opts.pagerDutyUrl)
-  const alerts = createAlerts(store, monitor, notifier)
+  const metrics = createMetricService(store, { retentionDays: opts.retentionDays })
+  const alerts = createAlerts(store, monitor, notifier, metrics)
   const checks = createChecks(store, notifier)
   const keys = createKeyService(store, opts)
   const tokens = createTokenService(store)
   const traces = createTraceService(store, { retentionDays: opts.retentionDays, settleMs: opts.traceSettleMs })
-  const metrics = createMetricService(store, { retentionDays: opts.retentionDays })
   const logs = createLogService(store, monitor)
   const receivers = new Map([
     ['/v1/logs', createReceiver(keys, body => logs.add(readLogs(body)))],

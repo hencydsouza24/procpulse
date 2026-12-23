@@ -15,11 +15,13 @@ Heap, event loop latency, active handles and active requests are collected by PM
 
 ## Alerts
 
-A rule watches for a process down, a server offline, a restart loop, CPU, memory, an exception or a custom metric.
+A rule watches for a process down, a server offline, a restart loop, CPU, memory, an exception, a custom metric from PM2 or an [OpenTelemetry metric](requests.md#metrics).
 
 - **Where:** all servers and apps, or only the ones you pick.
 - **When:** optionally only after it lasts a number of seconds, with a wait before it alerts again.
 - **Also do:** restart or reload the app, or record a CPU or heap profile.
+
+A rule on an OpenTelemetry metric watches every set of labels on its own and looks at the last full minute. It cannot act on the app, and stays silent while the app sends nothing.
 
 An uptime check opens a website, API or port on a schedule. It can expect a status code or some text, retry before alerting, and warn about slow answers or a certificate that expires soon.
 

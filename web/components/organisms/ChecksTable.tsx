@@ -26,11 +26,11 @@ export default function ChecksTable({checks, onOpen, renderActions}: {checks?: C
     {key: 'latency', header: 'Answer time', width: pixel(120), renderCell: c => <Text>{c.last?.ok ? `${c.last.latency} ms` : '-'}</Text>},
     {key: 'uptime', header: 'Up, 24h', width: pixel(100), renderCell: c => <Text>{c.uptime === null ? '-' : `${(Math.floor(c.uptime * 10000) / 100).toFixed(2)}%`}</Text>},
     {key: 'sslExpires', header: 'Certificate', width: pixel(120), renderCell: c => <Text>{c.sslExpires ? `${Math.floor((c.sslExpires - Date.now()) / DAY)} days left` : '-'}</Text>},
-    {key: 'history', header: '', width: pixel(95), renderCell: c => <Button label="History" size="sm" variant="ghost" onClick={() => onOpen(c)} />},
+    {key: 'history', header: '', width: pixel(115), renderCell: c => <Button label="History" size="sm" variant="ghost" onClick={() => onOpen(c)} />},
   ];
   return (
     <Table<Check> data={checks ?? []} idKey="id"
-      columns={renderActions ? [...columns, {key: 'actions', header: '', align: 'end', width: pixel(160), renderCell: renderActions}] : columns}
+      columns={renderActions ? [...columns, {key: 'actions', header: '', align: 'end', width: pixel(185), renderCell: renderActions}] : columns}
       emptyState={<Empty isLoading={!checks} title="No uptime checks yet" description="Watch a website or port from this server." />} />
   );
 }

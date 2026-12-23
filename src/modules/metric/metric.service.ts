@@ -7,6 +7,8 @@ const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
 /** A label holding something like a user ID would otherwise grow without end. */
 const MAX_SERIES = 200
+/** Older numbers say nothing about how an app is doing now. */
+const FRESH_MS = 5 * MINUTE
 /** How long a running total is remembered after its last report. */
 const FORGET_MS = 2 * DAY
 
@@ -93,6 +95,13 @@ export function createMetricService({ db }: Store, { retentionDays = 30 } = {}) 
         return line
       })
       return { at, ids, values }
+    },
+    /** Each series of a metric with its last full minute; one still running would make every rate look low. */
+    lastMinute(name: string) {
+      const now = Math.floor(Date.now() / MINUTE) * MINUTE
+      return db.prepare(`SELECT s.id, s.service, s.labels, s.kind, CASE s.kind WHEN 'rate' THEN p.total ELSE p.total / p.n END AS value FROM metric_series s
+        JOIN metric_points p ON p.series = s.id AND p.at = (SELECT MAX(at) FROM metric_points WHERE series = s.id AND at < ? AND at >= ?) WHERE s.name = ?`)
+        .all(now, now - FRESH_MS, name) as (Pick<Series, 'id' | 'service' | 'labels' | 'kind'> & { value: number })[]
     },
     /** How to write the numbers of one series. */
     describe(id: number) {

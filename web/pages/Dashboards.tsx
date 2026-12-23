@@ -58,7 +58,7 @@ export default function Dashboards() {
           {isAdmin && <Button label="New dashboard" variant={current ? 'secondary' : 'primary'} onClick={() => void setOpen('new')} />}
         </HStack>
         {current && (
-          <HStack gap={2} vAlign="center">
+          <HStack gap={2} vAlign="center" wrap="wrap">
             <RangeControl value={range} onChange={setRange} />
             {isAdmin && <Button label="Add chart" variant="primary" onClick={() => void setOpen('chart-new')} />}
           </HStack>

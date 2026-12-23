@@ -23,7 +23,7 @@ const columns: TableColumn<Rule>[] = [
 export default function RulesTable({rules, renderActions}: {rules?: Rule[]; renderActions?: (rule: Rule) => React.ReactNode}) {
   return (
     <Table<Rule> data={rules ?? []} idKey="id"
-      columns={renderActions ? [...columns, {key: 'actions', header: '', align: 'end', width: pixel(160), renderCell: renderActions}] : columns}
+      columns={renderActions ? [...columns, {key: 'actions', header: '', align: 'end', width: pixel(185), renderCell: renderActions}] : columns}
       emptyState={<Empty isLoading={!rules} title="No alert rules yet" description="A good first one: Process not online." />} />
   );
 }

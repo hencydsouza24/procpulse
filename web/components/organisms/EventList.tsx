@@ -34,7 +34,8 @@ export default function EventList({events, hasStacks = false}: {events?: Monitor
               <VStack gap={1}>
                 <HStack gap={2} vAlign="center">
                   <StatusDot variant={event.type === 'exception' ? 'error' : event.type === 'alert' ? 'warning' : 'neutral'} label={event.type} />
-                  <Link href={processHref(event.server, event.processId)}>{event.process}</Link>
+                  {/* A server, or an app that PM2 does not run, has no process page. */}
+                  {event.processId < 0 ? <Text>{event.process}</Text> : <Link href={processHref(event.server, event.processId)}>{event.process}</Link>}
                   <Text type="supporting" color="secondary">{event.server} · {clock(event.at)}</Text>
                 </HStack>
                 <Text>{event.type === 'event' ? `process ${event.message}` : event.message}</Text>
