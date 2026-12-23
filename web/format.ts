@@ -4,7 +4,7 @@ export type Process = {
   startedAt: number; mode: string; script: string; interpreter: string; metrics: Metrics; actions: string[];
 };
 export type Server = {
-  name: string; online: boolean; hasHelper: boolean;
+  name: string; online: boolean; hasHelper: boolean; helperOutdated: boolean;
   host?: {cpu: number; memoryUsed: number; memoryTotal: number; diskUsed: number; diskTotal: number};
   server: {hostname?: string; platform?: string; uptime?: number; load?: number[]; totalMemory?: number; nodeVersion?: string; pm2Version?: string};
   processes: (Process & {recentCpu: number[]; recentMemory: number[]})[];

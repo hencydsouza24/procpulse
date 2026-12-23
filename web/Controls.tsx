@@ -3,11 +3,13 @@ import {HStack, VStack} from '@astryxdesign/core/Stack';
 import {Button} from '@astryxdesign/core/Button';
 import {Banner} from '@astryxdesign/core/Banner';
 import {DropdownMenu} from '@astryxdesign/core/DropdownMenu';
+import HelperDialog from './HelperDialog.tsx';
 import {useConfirm} from './useConfirm.tsx';
 import {send} from './api.ts';
 import type {Process} from './format.ts';
 
-export default function Controls({server, process, hasHelper}: {server: string; process: Process; hasHelper: boolean}) {
+export default function Controls({server, process, hasHelper, onSignedOut}: {server: string; process: Process; hasHelper: boolean; onSignedOut: () => void}) {
+  const [isSettingUp, setSettingUp] = useState(false);
   const [busy, setBusy] = useState('');
   const [outcome, setOutcome] = useState<{ok: boolean; message: string}>();
   const {ask, dialog} = useConfirm();
@@ -62,7 +64,8 @@ export default function Controls({server, process, hasHelper}: {server: string; 
           ]}
         />
       </HStack>
-      {!hasHelper && <Banner status="info" title="Stop, delete and PM2 settings need the Procpulse helper on this server. See Server keys for the command." />}
+      {!hasHelper && <Banner status="info" title="Stop, delete and PM2 settings need the Procpulse helper on this server." endContent={<Button label="Set up helper" size="sm" variant="secondary" onClick={() => setSettingUp(true)} />} />}
+      {isSettingUp && <HelperDialog server={server} onSignedOut={onSignedOut} onClose={() => setSettingUp(false)} />}
       {busy.endsWith('profile') && <Banner status="info" title={`Recording ${busy}, about 10 seconds. It will be listed under Errors and profiles.`} />}
       {outcome && <Banner status={outcome.ok ? 'success' : 'error'} title={outcome.message} />}
       {dialog}

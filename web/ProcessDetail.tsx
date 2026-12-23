@@ -79,7 +79,7 @@ export default function ProcessDetail({server, id, isAdmin, onSignedOut}: {serve
               <MetadataListItem label="Script">{p.script}</MetadataListItem>
               <MetadataListItem label="Interpreter">{p.interpreter}</MetadataListItem>
             </MetadataList>
-            {isAdmin && data.online && <Controls server={server} process={p} hasHelper={data.hasHelper} />}
+            {isAdmin && data.online && <Controls server={server} process={p} hasHelper={data.hasHelper} onSignedOut={onSignedOut} />}
             <TabList value={tab} onChange={setTab} hasDivider>
               <Tab value="charts" label="Charts" />
               <Tab value="logs" label="Logs" />

@@ -1,19 +1,45 @@
 #!/usr/bin/env node
 // Procpulse helper: run it under PM2 on a monitored server to stop, delete and configure processes from
 // the dashboard and to report CPU, memory and disk. No dependencies. Needs Node 22 or newer.
-//
-//   pm2 start helper.mjs --name procpulse-helper
+// Setup steps: node helper.mjs --help
 //
 // It reads the address, keys and server name that `pm2 link` saved. It only connects outward, and
 // only ever runs `pm2 stop`, `pm2 delete`, `pm2 scale` and `pm2 restart` with the options listed below.
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { statfs } from 'node:fs/promises'
 import { homedir, cpus, totalmem, freemem } from 'node:os'
 import { join } from 'node:path'
 
 const home = process.env.PM2_HOME || join(homedir(), '.pm2')
-const link = JSON.parse(readFileSync(join(home, 'agent.json5'), 'utf8'))
+const HELP = `Procpulse helper
+
+1. Connect PM2 to Procpulse first, with the pm2 link command from its Servers page.
+2. As the same user that runs PM2, start this file:
+     pm2 start ${process.argv[1]} --name procpulse-helper
+3. Check it: pm2 logs procpulse-helper
+   It should say "connected to". The Servers page then shows the helper as connected.
+4. To bring it back after a reboot (this saves your whole current PM2 list): pm2 save`
+if (process.argv.includes('--help')) {
+  console.log(HELP)
+  process.exit(0)
+}
+const stop = problem => {
+  console.error(`${problem}\n\n${HELP}`)
+  process.exit(1)
+}
+if (typeof WebSocket === 'undefined') stop(`Node 22 or newer is needed, this is ${process.version}.`)
+
+function readLink() {
+  try {
+    const saved = JSON.parse(readFileSync(join(home, 'agent.json5'), 'utf8'))
+    if (saved.info_node && saved.public_key && saved.secret_key) return saved
+  } catch {}
+  stop(`PM2 is not linked to Procpulse: no connection details in ${home}. Run the pm2 link command first, as this same user.`)
+}
+const link = readLink()
+const hash = createHash('sha256').update(readFileSync(new URL(import.meta.url))).digest('hex')
 const url = link.info_node.replace(/^http/, 'ws').replace(/\/$/, '') + '/agent'
 const headers = {
   'x-km-public': link.public_key,
@@ -119,6 +145,7 @@ function connect() {
   const send = message => socket.readyState === WebSocket.OPEN && socket.send(JSON.stringify(message))
   socket.onopen = () => {
     console.log(`connected to ${url} as ${link.machine_name}`)
+    send({ type: 'hello', hash })
     host().then(send)
     timer = setInterval(() => host().then(send).catch(() => {}), 10_000)
   }
@@ -133,6 +160,8 @@ function connect() {
   }
   socket.onerror = () => {}
   socket.onclose = () => {
+    if (timer) console.log('connection lost, trying again in 5 seconds')
+    else console.log(`cannot connect to ${url}. Check that the address opens from this server and that the key was not revoked. Trying again in 5 seconds.`)
     clearInterval(timer)
     setTimeout(connect, 5000)
   }

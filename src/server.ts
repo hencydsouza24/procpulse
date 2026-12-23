@@ -12,10 +12,15 @@ import { createMcp } from './mcp.ts'
 import { RANGES } from './api.ts'
 import { createAdmin } from './admin.ts'
 import { createDashboards } from './dashboards.ts'
+import { createUpdates } from './updates.ts'
 
 export type Options = {
   publicKey: string; secretKey: string; dbPath: string; port: number
   host?: string; publicUrl?: string; oidc?: OidcOptions; retentionDays?: number; smtp?: SmtpOptions
+  /** Where to look for new releases; leave out to never ask. */
+  releasesUrl?: string
+  /** Only tests change this. */
+  pagerDutyUrl?: string
 }
 
 const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' }
@@ -59,9 +64,10 @@ export async function start(opts: Options) {
   const assets = loadAssets()
   const users = openUsers(opts.dbPath)
   const store = openStore(opts.dbPath, { retentionDays: opts.retentionDays })
-  const monitor = createMonitor(store)
-  const alerts = createAlerts(store, monitor, opts.smtp)
+  const monitor = createMonitor(store, assets.has('/helper.mjs') ? createHash('sha256').update(assets.get('/helper.mjs')!.body).digest('hex') : undefined)
+  const alerts = createAlerts(store, monitor, opts.smtp, opts.pagerDutyUrl)
   const mcp = createMcp(store, monitor)
+  const updates = createUpdates(opts.releasesUrl)
 
   // shortcut: sessions and lockouts live in memory, a restart signs everyone out.
   // A role is stored only for provider sign-ins; local users are looked up on each request.
@@ -179,6 +185,7 @@ export async function start(opts: Options) {
 
         switch (route) {
           case 'GET /api/me': return reply(200, user)
+          case 'GET /api/version': return reply(200, updates.version())
           case 'GET /api/users': return user.role !== 'admin' ? reply(403, { msg: 'admins only' }) : reply(200, [
             ...users.list().map(u => ({ ...u, source: 'password' })),
             ...(oidc?.people() ?? []).map(u => ({ ...u, source: 'sso' })),
@@ -283,6 +290,7 @@ export async function start(opts: Options) {
       wss.close()
       await mcp.close()
       alerts.close()
+      updates.close()
       await new Promise<void>(resolve => {
         http.closeAllConnections()
         http.close(() => resolve())

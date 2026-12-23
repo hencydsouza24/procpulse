@@ -8,9 +8,9 @@ import type { Store } from './store.ts'
 
 export type SmtpOptions = { url: string; from: string }
 /** Where a message goes. Headers are a JSON object, for webhooks that need a token. */
-type Channel = { webhook: string; email: string; headers: string }
+type Channel = { webhook: string; email: string; headers: string; pagerduty: string }
 /** servers and processes are JSON lists of names; an empty list means all. */
-type Rule = Channel & { id: number; name: string; type: string; operator: string; threshold: number; cooldown: number; metric: string | null; servers: string; processes: string; action: string }
+type Rule = Channel & { id: number; name: string; type: string; operator: string; threshold: number; cooldown: number; metric: string | null; servers: string; processes: string; action: string; hold: number }
 type Check = Channel & { id: number; name: string; kind: 'http' | 'tcp'; target: string; interval: number; timeout: number
   /** 0 or empty turns each of these off; status 0 accepts anything below 400. */
   status: number; body: string; retries: number; maxLatency: number; sslDays: number; paused: number
@@ -64,7 +64,7 @@ async function probe({ kind, target, timeout, status, body }: Check): Promise<Pr
     const response = await fetch(target, { redirect: 'manual', signal: AbortSignal.timeout(timeout * 1000) })
     if (status ? response.status !== status : response.status >= 400) {
       await response.body?.cancel()
-      return { ok: false, detail: `HTTP ${response.status}` }
+      return { ok: false, detail: `HTTP ${response.status}${status ? `, expected ${status}` : ''}` }
     }
     if (body && !(await contains(response, body))) return { ok: false, detail: 'expected text not found' }
     await response.body?.cancel().catch(() => {})
@@ -80,7 +80,9 @@ async function probe({ kind, target, timeout, status, body }: Check): Promise<Pr
   })
 }
 
-export function createAlerts({ db, addEvent }: Store, monitor: Monitor, smtp?: SmtpOptions) {
+export const PAGERDUTY_URL = 'https://events.pagerduty.com/v2/enqueue'
+
+export function createAlerts({ db, addEvent }: Store, monitor: Monitor, smtp?: SmtpOptions, pagerDutyUrl = PAGERDUTY_URL) {
   const mailer = smtp && createTransport(smtp.url)
   db.exec(`
     CREATE TABLE IF NOT EXISTS alert_rules (id INTEGER PRIMARY KEY, name TEXT, type TEXT, threshold REAL, cooldown REAL, webhook TEXT);
@@ -97,15 +99,18 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor, smtp?: S
   for (const table of ['alert_rules', 'uptime_checks']) {
     addColumn(table, 'email', "TEXT DEFAULT ''")
     addColumn(table, 'headers', "TEXT DEFAULT '{}'")
+    addColumn(table, 'pagerduty', "TEXT DEFAULT ''")
+    addColumn(table, 'paused', 'REAL DEFAULT 0')
   }
-  for (const name of ['status', 'retries', 'maxLatency', 'sslDays', 'paused']) addColumn('uptime_checks', name, 'REAL DEFAULT 0')
+  addColumn('alert_rules', 'hold', 'REAL DEFAULT 0')
+  for (const name of ['status', 'retries', 'maxLatency', 'sslDays']) addColumn('uptime_checks', name, 'REAL DEFAULT 0')
   addColumn('uptime_checks', 'body', "TEXT DEFAULT ''")
   const addCheckSample = db.prepare('INSERT INTO check_samples VALUES (?, ?, ?, ?)')
   // Only exceptions that arrive from now on alert.
   let lastEvent = (db.prepare('SELECT MAX(rowid) AS id FROM events').get() as { id: number | null }).id ?? 0
   const newExceptions = db.prepare("SELECT rowid, server, process, pid AS processId, message FROM events WHERE type = 'exception' AND rowid > ? ORDER BY rowid")
   // shortcut: alert state lives in memory, so a restart can repeat an alert that is still true.
-  const state = new Map<string, { alerted: boolean; sentAt: number }>()
+  const state = new Map<string, { alerted: boolean; sentAt: number; since?: number }>()
   const restarts = new Map<string, { at: number; count: number }[]>()
   const checked = new Map<number, number>()
   const probing = new Set<number>()
@@ -114,16 +119,33 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor, smtp?: S
   const certificates = new Map<number, { checkedAt: number; expires?: number }>()
   let closed = false
 
-  const notify = (to: Channel, text: string, subject: Subject) => {
-    addEvent({ at: Date.now(), ...subject, type: 'alert', message: text })
-    // The error is not logged: it can contain the webhook address or mail login, which are secrets.
-    const failed = (how: string) => () => console.warn(`alert delivery by ${how} failed`)
-    if (to.webhook) {
-      fetch(to.webhook, { method: 'POST', headers: { ...JSON.parse(to.headers), 'content-type': 'application/json' }, body: JSON.stringify({ text }), signal: AbortSignal.timeout(5000) })
-        .then(response => response.body?.cancel())
-        .catch(failed('webhook'))
+  const post = async (url: string, body: unknown, headers = {}) => {
+    const response = await fetch(url, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(5000) })
+    await response.body?.cancel()
+    if (!response.ok) return `HTTP ${response.status}`
+  }
+  /** Sends to every destination. Resolves to what went wrong, one line each. */
+  const deliver = async (to: Channel, text: string, incident?: { key: string; source: string; isOver: boolean }) => {
+    const attempts: [string, Promise<unknown>][] = []
+    if (to.webhook) attempts.push(['webhook', post(to.webhook, { text }, JSON.parse(to.headers))])
+    if (to.email && mailer) attempts.push(['email', mailer.sendMail({ from: smtp!.from, to: to.email, subject: text.slice(0, 150), text }).then(() => undefined)])
+    if (to.pagerduty) {
+      const { key = 'procpulse test', source = 'procpulse', isOver = false } = incident ?? {}
+      attempts.push(['PagerDuty', post(pagerDutyUrl, {
+        routing_key: to.pagerduty, event_action: isOver ? 'resolve' : 'trigger', dedup_key: key,
+        payload: { summary: text.slice(0, 1000), source, severity: 'error' },
+      })])
     }
-    if (to.email && mailer) mailer.sendMail({ from: smtp!.from, to: to.email, subject: text.slice(0, 150), text }).catch(failed('email'))
+    // Error details are left out: they can contain the webhook address or mail login, which are secrets.
+    const results = await Promise.all(attempts.map(async ([how, sent]) => {
+      const problem = await sent.catch(() => 'could not be sent')
+      return problem ? [`${how}: ${problem}`] : []
+    }))
+    return results.flat()
+  }
+  const notify = (to: Channel, text: string, subject: Subject, key: string, isOver = false) => {
+    addEvent({ at: Date.now(), ...subject, type: 'alert', message: text })
+    void deliver(to, text, { key: `procpulse ${key}`, source: subject.server, isOver }).then(problems => problems.forEach(p => console.warn(`alert delivery failed, ${p}`)))
   }
 
   const act = async (rule: Rule, { server, process, processId }: Subject) => {
@@ -136,16 +158,17 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor, smtp?: S
   }
 
   /** Sends when something starts failing, at most once per cooldown, and once when it recovers. True when it just fired. */
-  const report = (key: string, failing: boolean, rule: Channel & { cooldown?: number }, text: string, subject: Subject) => {
+  const report = (key: string, failing: boolean, rule: Channel & { cooldown?: number; hold?: number }, text: string, subject: Subject) => {
     const s = state.get(key) ?? { alerted: false, sentAt: 0 }
     state.set(key, s)
-    if (failing && !s.alerted && Date.now() - s.sentAt >= (rule.cooldown ?? 0) * 1000) {
+    s.since = failing ? s.since ?? Date.now() : undefined
+    if (failing && Date.now() - s.since! >= (rule.hold ?? 0) * 1000 && !s.alerted && Date.now() - s.sentAt >= (rule.cooldown ?? 0) * 1000) {
       Object.assign(s, { alerted: true, sentAt: Date.now() })
-      notify(rule, text, subject)
+      notify(rule, text, subject, key)
       return true
     } else if (!failing && s.alerted) {
       s.alerted = false
-      notify(rule, 'Recovered: ' + text, subject)
+      notify(rule, 'Recovered: ' + text, subject, key, true)
     }
     return false
   }
@@ -163,7 +186,7 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor, smtp?: S
     if (Date.now() - (state.get(key)?.sentAt ?? 0) < rule.cooldown * 1000) return
     state.set(key, { alerted: false, sentAt: Date.now() })
     const subject = { server: e.server, process: e.process, processId: e.processId }
-    notify(rule, `${rule.name}: ${e.process} on ${e.server} threw: ${e.message}`, subject)
+    notify(rule, `${rule.name}: ${e.process} on ${e.server} threw: ${e.message}`, subject, key)
     void act(rule, subject)
   }
 
@@ -175,7 +198,7 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor, smtp?: S
   const evaluate = () => {
     const exceptions = newExceptions.all(lastEvent) as (Subject & { rowid: number; message: string })[]
     lastEvent = exceptions.at(-1)?.rowid ?? lastEvent
-    const rules = db.prepare('SELECT * FROM alert_rules').all() as Rule[]
+    const rules = db.prepare('SELECT * FROM alert_rules WHERE NOT paused').all() as Rule[]
     for (const rule of rules) if (rule.type === 'exception') for (const e of exceptions) if (covers(rule.servers, e.server) && covers(rule.processes, e.process)) reportException(rule, e)
     if (!rules.length) return
     for (const s of monitor.servers()) {
@@ -241,8 +264,8 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor, smtp?: S
   const timer = setInterval(() => { evaluate(); runChecks() }, TICK_MS)
 
   const tables = {
-    alerts: { table: 'alert_rules', columns: ['name', 'type', 'threshold', 'cooldown', 'webhook', 'metric', 'operator', 'servers', 'processes', 'action', 'email', 'headers'] },
-    checks: { table: 'uptime_checks', columns: ['name', 'kind', 'target', 'interval', 'timeout', 'webhook', 'email', 'headers', 'status', 'body', 'retries', 'maxLatency', 'sslDays', 'paused'] },
+    alerts: { table: 'alert_rules', columns: ['name', 'type', 'threshold', 'cooldown', 'webhook', 'metric', 'operator', 'servers', 'processes', 'action', 'email', 'headers', 'pagerduty', 'hold', 'paused'] },
+    checks: { table: 'uptime_checks', columns: ['name', 'kind', 'target', 'interval', 'timeout', 'webhook', 'email', 'headers', 'pagerduty', 'status', 'body', 'retries', 'maxLatency', 'sslDays', 'paused'] },
   }
 
   const invalid = (kind: string, v: any) => {
@@ -251,7 +274,7 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor, smtp?: S
     if (v.webhook && !isWebUrl(v.webhook)) return 'the webhook must be an http(s) address'
     if (v.email && !/^[^\s@,<>]+@[^\s@,<>]+$/.test(v.email)) return 'give one email address'
     if (v.email && !mailer) return 'email is not set up on this Procpulse server, see PROCPULSE_SMTP_URL'
-    if (!v.webhook && !v.email && !v.action) return 'choose a webhook, an email address or an action'
+    if (!v.webhook && !v.email && !v.pagerduty && !v.action) return 'choose a webhook, an email address, PagerDuty or an action'
     try { new Headers(JSON.parse(v.headers)) } catch { return 'webhook headers need valid names and values' }
     if (kind === 'alerts') {
       if (!TYPES.includes(v.type)) return 'unknown alert type'
@@ -259,7 +282,7 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor, smtp?: S
       if (v.action && !ACTIONS.includes(v.action)) return 'unknown action'
       if (v.action && v.type === 'server-offline') return 'an offline server cannot run an action'
       if (v.action && !atLeast(v.cooldown, MIN_ACTION_COOLDOWN)) return `with an action, the cooldown must be ${MIN_ACTION_COOLDOWN} seconds or more`
-      if (!atLeast(v.threshold, 0) || !atLeast(v.cooldown, 0)) return 'threshold and cooldown must be numbers, 0 or more'
+      if (![v.threshold, v.cooldown, v.hold].every(n => atLeast(n, 0))) return 'threshold and waiting times must be numbers, 0 or more'
       if (v.type === 'metric' && !v.metric) return 'give the metric name'
       return
     }
@@ -267,6 +290,13 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor, smtp?: S
     if (!target) return 'give an http(s) address, or host:port for TCP'
     if (![v.status, v.retries, v.maxLatency, v.sslDays].every(n => atLeast(n, 0))) return 'status, retries, latency and certificate days must be numbers, 0 or more'
     if (!atLeast(v.interval, 0.2) || !atLeast(v.timeout, 0.1)) return 'interval and timeout are in seconds'
+  }
+
+  /** After a change, what was already reported no longer counts. */
+  const forget = (kind: keyof typeof tables, id: number) => {
+    const prefix = `${kind === 'alerts' ? 'rule' : 'check'} ${id}`
+    for (const key of state.keys()) if (key === prefix || key.startsWith(prefix + ' ')) state.delete(key)
+    if (kind === 'checks') for (const map of [failures, checked, certificates]) map.delete(id)
   }
 
   const names = (value: unknown) => JSON.stringify(Array.isArray(value) ? value.slice(0, 100).map(String) : [])
@@ -281,10 +311,18 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor, smtp?: S
         WHERE check_id = ? AND at >= ? GROUP BY at / CAST(? AS INTEGER) ORDER BY 1`).all(id, Date.now() - range, Math.max(1, Math.floor(range / 360)))
       return [200, { points }]
     }
-    if (method === 'POST' && path === '/api/checks/pause') {
+    const [, on, step] = /^\/api\/(alerts|checks)\/(pause|test)$/.exec(path) ?? []
+    if (method === 'POST' && on) {
       const id = Number(body?.id)
-      db.prepare('UPDATE uptime_checks SET paused = ? WHERE id = ?').run(Number(Boolean(body?.paused)), id)
-      failures.delete(id)
+      const { table } = tables[on as keyof typeof tables]
+      if (step === 'test') {
+        const row = db.prepare(`SELECT * FROM ${table} WHERE id = ?`).get(id) as (Channel & { name: string }) | undefined
+        if (!row) return [404, { msg: 'it no longer exists' }]
+        if (!row.webhook && !row.email && !row.pagerduty) return [400, { msg: 'it sends no messages' }]
+        return deliver(row, `Test from Procpulse: "${row.name}" can reach you.`).then(problems => [200, problems.length ? { ok: false, message: problems.join('; ') } : { ok: true }])
+      }
+      db.prepare(`UPDATE ${table} SET paused = ? WHERE id = ?`).run(Number(Boolean(body?.paused)), id)
+      forget(on as keyof typeof tables, id)
       return [200, {}]
     }
     const kind = /^\/api\/(alerts|checks)$/.exec(path)?.[1] as keyof typeof tables | undefined
@@ -292,19 +330,23 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor, smtp?: S
     const { table, columns } = tables[kind]
     // Webhook addresses and headers are secrets, so they are never sent back.
     if (method === 'GET') {
-      const rows = db.prepare(`SELECT id, webhook != '' AS hasWebhook, ${columns.filter(c => c !== 'webhook' && c !== 'headers')} FROM ${table} ORDER BY id`).all() as any[]
+      const rows = db.prepare(`SELECT id, webhook != '' AS hasWebhook, pagerduty != '' AS hasPagerduty, ${columns.filter(c => !['webhook', 'headers', 'pagerduty'].includes(c))} FROM ${table} ORDER BY id`).all() as any[]
       return [200, rows.map(r => ({
-        ...r, hasWebhook: Boolean(r.hasWebhook),
+        ...r, hasWebhook: Boolean(r.hasWebhook), hasPagerduty: Boolean(r.hasPagerduty), paused: Boolean(r.paused),
         ...(kind === 'alerts' ? { servers: JSON.parse(r.servers), processes: JSON.parse(r.processes) } : {
-          paused: Boolean(r.paused), last: last.get(r.id), sslExpires: certificates.get(r.id)?.expires,
+          last: last.get(r.id), sslExpires: certificates.get(r.id)?.expires,
           uptime: (db.prepare('SELECT AVG(ok) AS uptime FROM check_samples WHERE check_id = ? AND at >= ?').get(r.id, Date.now() - DAY_MS) as any).uptime,
         }),
       }))]
     }
     if (method === 'POST') {
-      const v = { threshold: 0, cooldown: 300, interval: 60, timeout: 10, operator: 'above', status: 0, retries: 0, maxLatency: 0, sslDays: 0, ...body, paused: 0 }
+      const old = body?.id === undefined ? undefined : db.prepare(`SELECT * FROM ${table} WHERE id = ?`).get(Number(body.id)) as any
+      if (body?.id !== undefined && !old) return [404, { msg: 'it no longer exists' }]
+      // What an edit leaves out stays as it was, so secrets need not be typed again.
+      const kept = old && { ...old, headers: JSON.parse(old.headers), ...(kind === 'alerts' && { servers: JSON.parse(old.servers), processes: JSON.parse(old.processes) }) }
+      const v = { hold: 0, threshold: 0, cooldown: 300, interval: 60, timeout: 10, operator: 'above', status: 0, retries: 0, maxLatency: 0, sslDays: 0, ...kept, ...body, paused: old?.paused ?? 0 }
       v.body = String(v.body ?? '').slice(0, 500)
-      for (const field of ['webhook', 'email', 'action']) v[field] = String(v[field] ?? '').trim()
+      for (const field of ['webhook', 'email', 'pagerduty', 'action']) v[field] = String(v[field] ?? '').trim()
       v.servers = names(v.servers)
       v.processes = names(v.processes)
       v.headers = JSON.stringify(v.headers ?? {})
@@ -314,6 +356,11 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor, smtp?: S
       if (problem) return [400, { msg: problem }]
       // Handles what already arrived, so a new rule does not alert on it.
       evaluate()
+      if (old) {
+        db.prepare(`UPDATE ${table} SET ${columns.map(c => `${c} = ?`)} WHERE id = ?`).run(...columns.map(c => v[c]), old.id)
+        forget(kind, old.id)
+        return [200, { id: old.id }]
+      }
       const added = db.prepare(`INSERT INTO ${table} (${columns}) VALUES (${columns.map(() => '?')})`).run(...columns.map(c => v[c]))
       return [200, { id: Number(added.lastInsertRowid) }]
     }
@@ -323,8 +370,7 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor, smtp?: S
         db.prepare('DELETE FROM check_samples WHERE check_id = ?').run(Number(body?.id))
         for (const map of [last, failures, certificates, checked]) map.delete(Number(body?.id))
       }
-      const prefix = `${kind === 'alerts' ? 'rule' : 'check'} ${Number(body?.id)}`
-      for (const key of state.keys()) if (key === prefix || key.startsWith(prefix + ' ')) state.delete(key)
+      forget(kind, Number(body?.id))
       return [200, {}]
     }
   }

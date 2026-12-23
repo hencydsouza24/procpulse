@@ -5,7 +5,7 @@ import type { Metrics, Store, Event } from './store.ts'
 export type Send = (message: unknown) => void
 export type Host = { cpu: number; memoryUsed: number; memoryTotal: number; diskUsed: number; diskTotal: number }
 export type Result = { ok: boolean; message?: string; data?: unknown }
-type Server = { name: string; online: boolean; offlineSince?: number; status?: any; send?: Send; helper?: Send; host?: Host; sampled: Map<number, number>; recent: Map<number, { cpu: number; memory: number }[]> }
+type Server = { name: string; online: boolean; offlineSince?: number; status?: any; send?: Send; helper?: Send; helperHash?: string; host?: Host; sampled: Map<number, number>; recent: Map<number, { cpu: number; memory: number }[]> }
 
 const SAMPLE_MS = 10_000
 const RECENT = 60
@@ -38,7 +38,7 @@ const capped = (value: unknown) => {
 
 const ANSI = /\x1b\[[0-9;]*m/g
 
-export function createMonitor(store: Store) {
+export function createMonitor(store: Store, helperHash?: string) {
   const servers = new Map<string, Server>()
   const waiting = new Map<string, (result: Result) => void>()
   let nextCommand = 0
@@ -157,10 +157,11 @@ export function createMonitor(store: Store) {
     },
     helper(name: string, send: Send) {
       const s = server(name)
-      s.helper = send
+      Object.assign(s, { helper: send, helperHash: undefined })
       return {
         receive(message: any) {
-          if (message?.type === 'host') {
+          if (message?.type === 'hello') s.helperHash = String(message.hash)
+          else if (message?.type === 'host') {
             const n = (v: unknown) => Number(v) || 0
             s.host = { cpu: n(message.cpu), memoryUsed: n(message.memoryUsed), memoryTotal: n(message.memoryTotal), diskUsed: n(message.diskUsed), diskTotal: n(message.diskTotal) }
             const share = (used: number, total: number) => (total ? (100 * used) / total : 0)
@@ -216,6 +217,8 @@ export function createMonitor(store: Store) {
         online: s.online,
         offlineSince: s.offlineSince,
         hasHelper: Boolean(s.helper),
+        // Helpers from before this check never say hello, so they count as outdated.
+        helperOutdated: Boolean(s.helper) && s.helperHash !== helperHash,
         host: s.host,
         server: {
           hostname: host.hostname, platform: host.platform, uptime: host.uptime, load: host.loadavg,

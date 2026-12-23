@@ -112,7 +112,7 @@ export default function Overview({isAdmin, onSignedOut}: {isAdmin: boolean; onSi
               )}
             </VStack>
             {error && <Banner status="error" title={error} />}
-            {data && !servers.length && <Banner status="info" title="No server connected yet. Create a key under Server keys, then run the command shown there." />}
+            {data && !servers.length && <Banner status="info" title="No server connected yet. Add one on the Servers page: it gives you two commands to run." />}
             {servers.length === 1 ? (
               <ServerCard server={servers[0]} columns={isNarrow ? 2 : 5} />
             ) : (
