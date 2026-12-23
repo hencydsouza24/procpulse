@@ -37,6 +37,14 @@ OpenTelemetry adds the trace ID to lines written with Winston, Pino or Bunyan. P
 
 This needs a logger that prints its extra fields. Lines from plain `console.log` have no ID.
 
+## Service map
+
+**Service map** draws which app calls which app, database and outside service, from the same traces. Red means at least 1% of the calls failed. Point at a box to see only its connections; choose an app to open its requests.
+
+- An app appears by name once it sends traces itself. Until then its callers show its address.
+- An address that several apps answer, such as a gateway, stays an address.
+- Jobs passed through a queue are not connected to the app that queued them.
+
 ## What is kept
 
 - Timings of every request, job, query and outgoing call, in blocks of ten minutes, for `PROCPULSE_RETENTION_DAYS`.

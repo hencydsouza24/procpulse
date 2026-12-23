@@ -9,6 +9,11 @@ export const bytes = (value?: number) =>
 /** A length given in milliseconds. */
 export const millis = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(v >= 10_000 ? 0 : 1)} s` : `${v >= 10 ? Math.round(v) : Math.round(v * 10) / 10} ms`);
 
+/** The name of a part of the service map, without its kind. */
+export const partName = (id: string) => id.slice(id.indexOf(' ') + 1);
+/** How many of the calls failed, as a percentage. */
+export const share = ({failed, count}: {failed: number; count: number}) => `${count ? Math.round((1000 * failed) / count) / 10 : 0}%`;
+
 export function duration(seconds?: number) {
   if (seconds === undefined || seconds < 0) return '-';
   if (seconds >= 86400) return `${Math.floor(seconds / 86400)}d ${Math.floor((seconds % 86400) / 3600)}h`;

@@ -17,6 +17,7 @@ Procpulse serves the [Model Context Protocol](https://modelcontextprotocol.io/sp
 | `list_issues` | Grouped exceptions |
 | `search_logs` | Log lines |
 | `slow_operations` | Endpoints, jobs, queries and outgoing calls with timings |
+| `service_map` | Which app calls what, with failures and timings |
 | `list_traces` | Recorded requests: newest, slowest or failed |
 | `get_trace` | One request, every step, and its log lines |
 | `control_process` | Restart, reload, reset, start, stop, delete (admin token) |

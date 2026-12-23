@@ -38,6 +38,8 @@ export type Profile = {id: number; at: number; server: string; process: string; 
 
 export type SpanKind = 'request' | 'job' | 'database' | 'external' | 'other';
 export type Operation = {service: string; kind: SpanKind; name: string; count: number; failed: number; total: number; mean: number; p95: number};
+export type MapNode = {id: string; count: number; failed: number; p95?: number};
+export type MapEdge = {from: string; to: string; count: number; failed: number; total: number; mean: number; p95: number};
 export type TraceSummary = {id: string; at: number; service: string; name: string; duration: number; failed: boolean; steps: number};
 export type TraceStep = {id: string; parentId: string; service: string; kind: SpanKind; name: string; start: number; duration: number; failed: boolean; status?: number};
 export type Trace = TraceSummary & {spans: TraceStep[]};

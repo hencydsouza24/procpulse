@@ -51,6 +51,7 @@ With the helper, admins can open the **Settings** tab on a process: memory limit
 
 - **Apps:** one row per app across all servers, with its instances merged: errors, response time, requests per minute (these two need `@pm2/io` in the app), `NODE_ENV`, and the git version if PM2 runs with `PM2_ENABLE_GIT_PARSING=true`.
 - **Requests:** slow endpoints, jobs and queries, step by step. Needs [OpenTelemetry in the app](requests.md).
+- **Service map:** which app calls which app, database and outside service, and where calls fail. Same source as Requests.
 - **Servers:** keys, the helper, and removing a server that is gone. A removed server comes back if it connects again.
 - **Logs:** live tail of every server or one app, newest at the bottom, with search. Scroll up and it holds still until you press **Jump to newest**. To look further back, set **Up to** a date and time or press **Older lines**.
 - **Errors and profiles:** exceptions grouped by message and stack frame. Admins can open a CPU or heap profile as a flame chart with the slowest functions below it, download it or delete it. Choose a box in the chart to zoom into it.

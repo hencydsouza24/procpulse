@@ -17,7 +17,7 @@ import {errorOf} from '@/api/client.ts';
 import {useOperations, useTraces} from '@/api/queries.ts';
 import type {Operation, TraceSummary} from '@/api/types.ts';
 import {useRange} from '@/hooks/useRange.ts';
-import {dateTime, millis} from '@/lib/format.ts';
+import {dateTime, millis, share} from '@/lib/format.ts';
 
 const SHOW = ['newest', 'slowest', 'failed'] as const;
 const ALL = 'all';
@@ -51,7 +51,7 @@ export default function Requests() {
       )},
       {key: 'service', header: 'App', width: proportional(1, {minWidth: 110})},
       {key: 'count', header: 'Count', align: 'end', width: pixel(90), renderCell: o => <Text hasTabularNumbers>{o.count.toLocaleString()}</Text>},
-      {key: 'failed', header: 'Failed', align: 'end', width: pixel(80), renderCell: o => <Text hasTabularNumbers color={o.failed ? undefined : 'secondary'}>{Math.round((1000 * o.failed) / o.count) / 10}%</Text>},
+      {key: 'failed', header: 'Failed', align: 'end', width: pixel(80), renderCell: o => <Text hasTabularNumbers color={o.failed ? undefined : 'secondary'}>{share(o)}</Text>},
       time('mean', 'Average', 90),
       time('p95', '95% under', 100),
       time('total', 'Total time', 105),

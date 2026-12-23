@@ -49,6 +49,7 @@ export const createTraceController = (traces: TraceService, keys: KeyService) =>
     }
   },
   operations: ({ span, text }: Context): Reply => [200, traces.operations(span(), text('service'))],
+  map: ({ span }: Context): Reply => [200, traces.map(span())],
   list: ({ span, text }: Context): Reply => [200, traces.list(span(), { service: text('service'), name: text('name'), show: text('show'), ids: text('ids')?.split(',') })],
   read({ text }: Context): Reply {
     const trace = traces.read(text('id') ?? '')

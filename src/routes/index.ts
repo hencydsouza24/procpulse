@@ -90,6 +90,7 @@ export const apiRoutes = ({ auth, user, key, token, monitor, app, store, dashboa
   'DELETE /api/profile': store.removeProfile,
 
   'GET /api/operations': trace.operations,
+  'GET /api/map': trace.map,
   'GET /api/traces': trace.list,
   'GET /api/trace': trace.read,
 

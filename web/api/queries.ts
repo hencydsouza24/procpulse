@@ -2,7 +2,7 @@ import {keepPreviousData, queryOptions, useQuery, type UseQueryOptions} from '@t
 import {ApiError, client} from './client.ts';
 import type {Range} from '@/hooks/useRange.ts';
 import type {
-  App, AppDetail, Check, CheckHistory, Dashboard, DashboardData, Issue, Key, LogLine, LogQuery, Me, MonitorEvent, Operation, ProcessDetail, Profile, Result, Rule, Server, Settings, Token, Release, Trace, TraceSummary, TrendData, User,
+  App, AppDetail, Check, CheckHistory, Dashboard, DashboardData, Issue, Key, LogLine, LogQuery, MapEdge, MapNode, Me, MonitorEvent, Operation, ProcessDetail, Profile, Result, Rule, Server, Settings, Token, Release, Trace, TraceSummary, TrendData, User,
 } from './types.ts';
 
 const LIVE = 2_000;
@@ -60,6 +60,8 @@ export const useProfileFile = (id: number) => useQuery({
 
 export const useOperations = (range: Range, service?: string) =>
   useGet<{services: string[]; operations: Operation[]}>('operations', '/operations', {...range, service}, {refetchInterval: SLOW, placeholderData: keepPreviousData});
+export const useServiceMap = (range: Range) =>
+  useGet<{nodes: MapNode[]; edges: MapEdge[]}>('map', '/map', range, {refetchInterval: SLOW, placeholderData: keepPreviousData});
 export const useTraces = (range: Range, filter: {service?: string; name?: string; show?: string}) =>
   useGet<TraceSummary[]>('traces', '/traces', {...range, ...filter}, {refetchInterval: SLOW, placeholderData: keepPreviousData});
 /** Which of these IDs, read from log lines, are requests that were kept. */

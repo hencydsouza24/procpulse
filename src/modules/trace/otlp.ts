@@ -41,7 +41,12 @@ function describe(span: any, get: ReturnType<typeof attributesOf>): { kind: Span
     const command = operation || get('db.query.text', 'db.statement').match(/^[a-z]+\b/i)?.[0] || ''
     return { kind: 'database', name: [system, statement || `${command} ${target}`].join(' ').trim() }
   }
-  if (span.kind === 3 && method) return { kind: 'external', name: `${method} ${get('server.address', 'net.peer.name', 'http.host') || '(unknown host)'}` }
+  if (span.kind === 3 && method) {
+    const host = get('server.address', 'net.peer.name', 'http.host') || '(unknown host)'
+    // Apps on one machine differ only by port.
+    const port = get('server.port', 'net.peer.port')
+    return { kind: 'external', name: `${method} ${host}${port && port !== '80' && port !== '443' && !host.endsWith(':' + port) ? ':' + port : ''}` }
+  }
   return { kind: 'other', name: String(span.name) }
 }
 

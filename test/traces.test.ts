@@ -18,7 +18,8 @@ const span = (traceId: string, spanId: string, parentSpanId: string, kind: numbe
   traceId, spanId, parentSpanId, kind, name, status, attributes: attributes(values),
   startTimeUnixNano: `${origin + start}000000`, endTimeUnixNano: `${origin + start + duration}000000`,
 })
-const batch = (...spans: object[]) => ({ resourceSpans: [{ resource: { attributes: attributes({ 'service.name': 'shop-api' }) }, scopeSpans: [{ spans }] }] })
+const from = (service: string, ...spans: object[]) => ({ resourceSpans: [{ resource: { attributes: attributes({ 'service.name': service }) }, scopeSpans: [{ spans }] }] })
+const batch = (...spans: object[]) => from('shop-api', ...spans)
 const send = (url: string, body: unknown, headers: Record<string, string> = KEYS) =>
   fetch(url + '/v1/traces', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) })
 const get = (traceId: string, id: string, duration: number, status = 200) =>
@@ -80,6 +81,32 @@ test('what people typed, asked or searched for is never stored', async t => {
   const trace = await eventually(() => app.read('/api/trace?id=' + id), r => r.spans?.length === 4)
   assert.ok(!JSON.stringify([trace, await app.read('/api/operations')]).includes('5550100'))
   assert.deepEqual(trace.spans.map((s: any) => s.name).sort(), ['GET (no route)', 'GET api.example.com', 'ai.generateText', 'postgresql SELECT * FROM guests WHERE phone = ? AND id = ?'].sort())
+})
+
+test('the map shows which app calls what, and tells apps on one machine apart', async t => {
+  const app = await boot(t, { traceSettleMs: 20 })
+  // Not kept as a request, and still on the map.
+  const id = 'a'.repeat(28) + '0001'
+  const call = (spanId: string, port: number, ms: number, status = {}) =>
+    span(id, spanId, '01', CLIENT, 'GET', 1, ms, { 'http.request.method': 'GET', 'server.address': '127.0.0.1', 'server.port': port }, status)
+  await send(app.url, from('web', span(id, '01', '', SERVER, 'GET', 0, 100, { 'http.request.method': 'GET', 'http.route': '/' }),
+    call('02', 3002, 50), call('03', 9999, 20, FAILED), call('04', 3001, 5)))
+  await send(app.url, from('web', span(id, '05', '04', SERVER, 'GET', 2, 4, { 'http.request.method': 'GET', 'http.route': '/self' })))
+  await send(app.url, from('orders', span(id, '06', '02', SERVER, 'GET', 5, 40, { 'http.request.method': 'GET', 'http.route': '/orders' }),
+    // One query, reported by the library and again by the driver below it.
+    span(id, '07', '06', CLIENT, 'mongoose', 6, 30, { 'db.system': 'mongoose', 'db.operation': 'find' }),
+    span(id, '08', '07', CLIENT, 'mongodb', 7, 20, { 'db.system': 'mongodb', 'db.operation': 'find' })))
+
+  const map = await eventually(() => app.read('/api/map'), m => m.edges.some((e: any) => e.to === 'app orders'))
+  assert.deepEqual(map.edges.map((e: any) => [e.from, e.to, e.count, e.failed, e.mean]).sort(), [
+    ['app orders', 'database mongodb', 1, 0, 20],
+    ['app web', 'app orders', 1, 0, 50],
+    ['app web', 'external 127.0.0.1:9999', 1, 1, 20],
+  ])
+  assert.deepEqual(map.nodes.map((n: any) => [n.id, n.count]).sort(), [
+    ['app orders', 1], ['app web', 2], ['database mongodb', 1], ['external 127.0.0.1:9999', 1],
+  ])
+  assert.equal((await app.read('/api/traces')).length, 0)
 })
 
 test('only a server key can send, in a format we read', async t => {

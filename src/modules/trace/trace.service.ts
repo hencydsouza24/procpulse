@@ -21,16 +21,43 @@ type Step = Pick<Span, 'id' | 'parentId' | 'service' | 'kind' | 'name' | 'durati
 type Waiting = { spans: Span[]; seen: number; hasRoot: boolean; total: number }
 const isServed = (s: Span) => s.kind === 'request' || s.kind === 'job'
 const isRoot = (s: Span) => !s.parentId || isServed(s)
+/** An outgoing call is named after its method and host. */
+const hostOf = (name: string) => name.slice(name.indexOf(' ') + 1)
 const isSampled = (traceId: string) => parseInt(traceId.slice(-4), 16) % SAMPLE === 0
+
+type Row = { service: string; kind: string; name: string; step: number; n: number; failed: number; total: number }
+/** Adds up the timings that share a key, with their average and 95th percentile. Rows without a key are left out. */
+function summarize(rows: Row[], keyOf: (row: Row) => string | undefined) {
+  const groups = new Map<string, Row[]>()
+  for (const row of rows) {
+    const key = keyOf(row)
+    if (key === undefined) continue
+    const group = groups.get(key)
+    if (group) group.push(row)
+    else groups.set(key, [row])
+  }
+  return new Map([...groups].map(([key, group]) => {
+    const sum = (field: 'n' | 'failed' | 'total') => group.reduce((all, r) => all + r[field], 0)
+    const [count, total] = [sum('n'), sum('total')]
+    const steps = [...group].sort((a, b) => a.step - b.step)
+    let left = count * 0.95
+    const p95 = steps.find(r => (left -= r.n) <= 0) ?? steps.at(-1)!
+    return [key, { first: group[0], count, failed: sum('failed'), total, mean: total / count, p95: Math.exp(p95.step * GROWTH) }]
+  }))
+}
 
 export function createTraceService({ db }: Store, { retentionDays = 30, settleMs = 10_000 } = {}) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS operations (at INTEGER, service TEXT, kind TEXT, name TEXT, step INTEGER, n INTEGER, failed INTEGER, total REAL, PRIMARY KEY (at, service, kind, name, step)) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS traces (id TEXT PRIMARY KEY, at INTEGER, service TEXT, name TEXT, duration REAL, failed INTEGER, steps INTEGER, spans TEXT);
     CREATE INDEX IF NOT EXISTS traces_at ON traces (at);
+    CREATE TABLE IF NOT EXISTS answered_by (caller TEXT, host TEXT, service TEXT, at INTEGER, PRIMARY KEY (caller, host, service)) WITHOUT ROWID;
   `)
   const count = db.prepare(`INSERT INTO operations VALUES (?, ?, ?, ?, ?, 1, ?, ?)
     ON CONFLICT DO UPDATE SET n = n + 1, failed = failed + excluded.failed, total = total + excluded.total`)
+  const timings = db.prepare(`SELECT service, kind, name, step, SUM(n) AS n, SUM(failed) AS failed, SUM(total) AS total FROM operations
+    WHERE at BETWEEN ? AND ? GROUP BY service, kind, name, step`)
+  const answered = db.prepare('INSERT OR REPLACE INTO answered_by VALUES (?, ?, ?, ?)')
   const stored = db.prepare('SELECT spans FROM traces WHERE id = ?')
   const save = db.prepare('INSERT OR REPLACE INTO traces VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
 
@@ -43,8 +70,12 @@ export function createTraceService({ db }: Store, { retentionDays = 30, settleMs
     held -= spans.length
     const before = stored.get(traceId) as { spans: string } | undefined
     if (before) spans.unshift(...(JSON.parse(before.spans) as Step[]).map(({ start, ...s }) => ({ ...s, traceId, at: start })))
-    const ids = new Set(spans.map(s => s.id))
-    const tops = spans.filter(s => !ids.has(s.parentId)).sort((a, b) => a.at - b.at)
+    const byId = new Map(spans.map(s => [s.id, s]))
+    for (const s of spans) {
+      const caller = s.kind === 'request' ? byId.get(s.parentId) : undefined
+      if (caller?.kind === 'external') answered.run(caller.service, hostOf(caller.name), s.service, Date.now())
+    }
+    const tops = spans.filter(s => !byId.has(s.parentId)).sort((a, b) => a.at - b.at)
     // A call from another traced program sits above the request it made; the request is what people look for.
     const main = tops.find(isServed) ?? spans.filter(isServed).sort((a, b) => a.at - b.at)[0] ?? tops[0] ?? spans[0]
     const failed = main.failed || spans.some(s => s.kind === 'request' && s.failed)
@@ -58,6 +89,7 @@ export function createTraceService({ db }: Store, { retentionDays = 30, settleMs
   }
   const prune = () => {
     db.prepare('DELETE FROM operations WHERE at < ?').run(Date.now() - retentionDays * DAY)
+    db.prepare('DELETE FROM answered_by WHERE at < ?').run(Date.now() - retentionDays * DAY)
     db.prepare('DELETE FROM traces WHERE at < ?').run(Date.now() - Math.min(KEEP_DAYS, retentionDays) * DAY)
     db.prepare('DELETE FROM traces WHERE at < (SELECT at FROM traces ORDER BY at DESC LIMIT 1 OFFSET ?)').run(MAX_TRACES)
   }
@@ -92,25 +124,52 @@ export function createTraceService({ db }: Store, { retentionDays = 30, settleMs
 
     /** Requests, jobs and what they wait on, the most total time first. */
     operations({ from, to }: TimeSpan, service?: string) {
-      const rows = db.prepare(`SELECT service, kind, name, step, SUM(n) AS n, SUM(failed) AS failed, SUM(total) AS total FROM operations
-        WHERE at BETWEEN ? AND ? GROUP BY service, kind, name, step ORDER BY service, kind, name, step`).all(from - BUCKET, to) as any[]
-      const found = new Map<string, { service: string; kind: string; name: string; count: number; failed: number; total: number; steps: [number, number][] }>()
-      for (const r of rows) {
-        if (service && r.service !== service) continue
-        const key = JSON.stringify([r.service, r.kind, r.name])
-        const o = found.get(key) ?? { service: r.service, kind: r.kind, name: r.name, count: 0, failed: 0, total: 0, steps: [] as [number, number][] }
-        found.set(key, o)
-        o.count += r.n
-        o.failed += r.failed
-        o.total += r.total
-        o.steps.push([r.step, r.n])
+      const rows = timings.all(from - BUCKET, to) as Row[]
+      const operations = [...summarize(service ? rows.filter(r => r.service === service) : rows, r => JSON.stringify([r.service, r.kind, r.name])).values()]
+        .sort((a, b) => b.total - a.total).slice(0, 300).map(({ first: { service, kind, name }, ...sums }) => ({ service, kind, name, ...sums }))
+      return { services: [...new Set(rows.map(r => r.service))], operations }
+    },
+    /** Which app calls which app, database and outside service. */
+    map({ from, to }: TimeSpan) {
+      const rows = timings.all(from - BUCKET, to) as Row[]
+      const answers = new Map<string, string[]>()
+      for (const a of db.prepare('SELECT caller, host, service FROM answered_by').all() as { caller: string; host: string; service: string }[]) {
+        const key = JSON.stringify([a.caller, a.host])
+        answers.set(key, [...(answers.get(key) ?? []), a.service])
       }
-      const operations = [...found.values()].sort((a, b) => b.total - a.total).slice(0, 300).map(({ steps, ...o }) => {
-        let left = o.count * 0.95
-        const p95 = steps.find(([, n]) => (left -= n) <= 0) ?? steps.at(-1)!
-        return { ...o, mean: o.total / o.count, p95: Math.exp(p95[0] * GROWTH) }
+      // Mongoose reports every query, and so does the driver below it.
+      const usesDriver = new Set(rows.filter(r => r.kind === 'database' && r.name.startsWith('mongodb ')).map(r => r.service))
+      const targetOf = (r: Row) => {
+        if (r.kind === 'database') {
+          const system = r.name.split(' ')[0]
+          return system === 'mongoose' && usesDriver.has(r.service) ? undefined : `database ${system}`
+        }
+        if (r.kind !== 'external') return
+        const host = hostOf(r.name)
+        const apps = answers.get(JSON.stringify([r.service, host])) ?? []
+        // shortcut: an address that several apps answer (a gateway) stays an outside service; split it when someone runs one.
+        if (apps.length !== 1) return `external ${host}`
+        return apps[0] === r.service ? undefined : `app ${apps[0]}`
+      }
+      const edges = [...summarize(rows, r => {
+        const target = targetOf(r)
+        return target && JSON.stringify([`app ${r.service}`, target])
+      })].map(([key, { first: _, ...sums }]) => {
+        const [from, to] = JSON.parse(key) as [string, string]
+        return { from, to, ...sums }
       })
-      return { services: [...new Set(rows.map(r => r.service as string))], operations }
+      const served = summarize(rows, r => (r.kind === 'request' || r.kind === 'job' ? `app ${r.service}` : undefined))
+      const ids = new Set([...rows.map(r => `app ${r.service}`), ...edges.map(e => e.to)])
+      const nodes = [...ids].sort().map(id => {
+        const callers = edges.filter(e => e.to === id)
+        const own = served.get(id)
+        return {
+          id, p95: own?.p95,
+          count: own?.count ?? callers.reduce((n, e) => n + e.count, 0),
+          failed: own?.failed ?? callers.reduce((n, e) => n + e.failed, 0),
+        }
+      })
+      return { nodes, edges }
     },
     /** With `ids`, whichever of those were kept, from any time. */
     list({ from, to }: TimeSpan, { service, name, show, ids }: { service?: string; name?: string; show?: string; ids?: string[] }) {

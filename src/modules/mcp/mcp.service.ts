@@ -37,6 +37,8 @@ export function createMcp(store: Store, monitor: Monitor, tokens: TokenService, 
     })
     tool('slow_operations', 'Endpoints, jobs, database queries and calls to other services with count, failures, mean and p95 in ms, the most total time first. Needs apps that send OpenTelemetry traces. range_hours defaults to 1.' + UNTRUSTED,
       { service: text, range_hours: num }, [], a => traces.operations(hours(a.range_hours), a.service).operations.slice(0, 100))
+    tool('service_map', 'Which app calls which app, database and outside service, with count, failures, mean and p95 in ms. range_hours defaults to 1.' + UNTRUSTED,
+      { range_hours: num }, [], a => traces.map(hours(a.range_hours)))
     tool('list_traces', 'Recorded requests: slow ones, failed ones and a small sample. name is an endpoint from slow_operations.' + UNTRUSTED,
       { service: text, name: text, show: { type: 'string', enum: ['newest', 'slowest', 'failed'] }, range_hours: num }, [], a => traces.list(hours(a.range_hours), a))
     tool('get_trace', 'One recorded request with every step it took, times in ms, and its log lines.' + UNTRUSTED, { id: text }, ['id'], a => {
