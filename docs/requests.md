@@ -4,6 +4,8 @@
 
 ## Send from an app
 
+An app that PM2 runs needs only the [package](connecting-servers.md). The steps below are for everything else.
+
 Use a server key from the **Servers** page. In the app:
 
 ```sh

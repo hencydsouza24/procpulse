@@ -50,6 +50,8 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-      - run: gh release create "$GITHUB_REF_NAME" --generate-notes
+      # A fixed file name, so the address only depends on the version.
+      - run: mv "$(cd agent && npm pack --silent --pack-destination .. | tail -1)" procpulse-agent.tgz
+      - run: gh release create "$GITHUB_REF_NAME" procpulse-agent.tgz --generate-notes
         env:
           GH_TOKEN: ${{ github.token }}

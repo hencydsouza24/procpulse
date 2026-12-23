@@ -39,6 +39,7 @@ npx pm2 unlink && npx pm2 kill
 | `src/modules/monitor/`, `src/modules/store/` | What servers report now, and the SQLite history of it |
 | `src/user.ts` | Command that adds a user |
 | `public/helper.mjs` | Helper run on monitored servers |
+| `agent/` | The `procpulse-agent` package. Its version must match the release; the release workflow attaches it. The helper is copied in when it is packed |
 | `web/api/` | Requests: one hook per read (`queries.ts`) and per change (`mutations.ts`) |
 | `web/pages/` | One file per address, listed in `web/router.tsx` |
 | `web/components/` | Atoms, molecules, organisms and templates, built on [Astryx](https://github.com/meta/astryx) |

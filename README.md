@@ -11,6 +11,7 @@ Self-hosted monitoring for [PM2](https://github.com/Unitech/pm2). Your servers r
 - Every server and process in one place: status, CPU, memory, restarts, uptime
 - Server load, total memory, Node and PM2 versions
 - Per-process charts: CPU, memory, restarts, heap, event loop latency, active handles and requests
+- One [npm package](docs/connecting-servers.md) that turns all of this on for an app run by PM2
 - Restart events and uncaught exceptions with stack traces, grouped into issues
 - Restart, reload and reset from the browser; stop, start, delete and host CPU, memory and disk with the [helper](docs/connecting-servers.md#helper)
 - Live logs with search, and stored history (30 days by default)
@@ -36,15 +37,11 @@ cp .env.example .env
 Set `PROCPULSE_PUBLIC_KEY` (any name) and `PROCPULSE_SECRET_KEY` (`openssl rand -hex 32`) in `.env`, then:
 
 ```sh
-docker compose up -d --build     # or skip the build: set PROCPULSE_IMAGE=ghcr.io/hencydsouza24/procpulse:0.7.0 in .env and drop --build
+docker compose up -d --build     # or skip the build: set PROCPULSE_IMAGE=ghcr.io/hencydsouza24/procpulse:0.8.0 in .env and drop --build
 docker compose run --rm procpulse node src/user.ts alice admin   # asks for a password
 ```
 
-Open http://127.0.0.1:4000 and sign in. Then connect a PM2 on the same machine:
-
-```sh
-pm2 link <secret key> <public key> my-server --info-node http://127.0.0.1:4000
-```
+Open http://127.0.0.1:4000 and sign in. Then open **Servers**, name your machine and follow the steps: one package, four variables and one line in your PM2 config. [Connecting servers](docs/connecting-servers.md) has the details.
 
 To monitor other machines, [deploy with HTTPS](docs/deploying.md) first.
 

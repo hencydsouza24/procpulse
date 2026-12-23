@@ -11,7 +11,9 @@ import Page from '@/components/templates/Page.tsx';
 import Empty from '@/components/atoms/Empty.tsx';
 import RemoveServerDialog from '@/components/organisms/RemoveServerDialog.tsx';
 import HelperDialog from '@/components/organisms/HelperDialog.tsx';
-import {HelperStep, LinkStep} from '@/components/molecules/SetupSteps.tsx';
+import {HelperStep, LinkStep, Step} from '@/components/molecules/SetupSteps.tsx';
+import PackageSetup from '@/components/molecules/PackageSetup.tsx';
+import {Collapsible} from '@astryxdesign/core/Collapsible';
 import {errorOf} from '@/api/client.ts';
 import {useKeys, useServers} from '@/api/queries.ts';
 import {useCreateKey, useRevokeKey} from '@/api/mutations.ts';
@@ -28,6 +30,7 @@ export default function Servers() {
   const revokeKey = useRevokeKey();
   const created = createKey.data;
   const ask = useConfirm(s => s.ask);
+  const serverName = created?.label.replace(/[^\w.-]/g, '-');
   const [label, setLabel] = useState('');
   const [removing, setRemoving] = useState<string>();
   const [helperFor, setHelperFor] = useState<{name: string; isUpdate: boolean}>();
@@ -75,9 +78,17 @@ export default function Servers() {
         {created && (
           <Card>
             <VStack gap={5}>
-              {!linked && <Banner status="warning" title="Copy the first command now. The secret in it is not shown again." />}
-              <LinkStep isDone={Boolean(linked)} command={`pm2 link ${created.secretKey} ${created.publicKey} ${created.label.replace(/[^\w.-]/g, '-')} --info-node ${location.origin}`} />
+              {!linked && <Banner status="warning" title="Copy the secret key now. It is not shown again." />}
+              <Step title={`Connect ${created.label}`} isDone={Boolean(linked)} waiting="Waiting">
+                <PackageSetup publicKey={created.publicKey} secretKey={created.secretKey} server={serverName} />
+              </Step>
+              <Collapsible trigger="Without changing an app" defaultIsOpen={false}>
+                <VStack gap={5}>
+                  <Text>These two commands give everything except requests and OpenTelemetry metrics.</Text>
+              <LinkStep isDone={Boolean(linked)} command={`pm2 link ${created.secretKey} ${created.publicKey} ${serverName} --info-node ${location.origin}`} />
               <HelperStep title="2. Add the helper (recommended)" isDone={Boolean(linked?.hasHelper && !linked.helperOutdated)} />
+                </VStack>
+              </Collapsible>
               <HStack gap={2} hAlign="end">
                 <Button label={linked ? 'Done' : 'Close'} variant={linked ? 'primary' : 'secondary'} onClick={() => createKey.reset()} />
               </HStack>
@@ -87,7 +98,7 @@ export default function Servers() {
       </VStack>
       <VStack gap={3}>
         <Heading level={2}>Connected servers</Heading>
-        <Table<Server> data={servers ?? []} columns={serverColumns} idKey="name" emptyState={<Empty isLoading={!servers} title="No server connected yet" description="Name one above, then run the two commands it gives you." />} />
+        <Table<Server> data={servers ?? []} columns={serverColumns} idKey="name" emptyState={<Empty isLoading={!servers} title="No server connected yet" description="Name one above, then follow the steps it gives you." />} />
       </VStack>
       <VStack gap={3}>
         <Heading level={2}>Keys</Heading>

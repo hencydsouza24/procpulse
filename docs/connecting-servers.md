@@ -1,12 +1,48 @@
 # Connecting servers
 
-Run this on each machine whose PM2 you want to watch:
+Open **Servers** in the dashboard and name the server. It shows these steps with your keys filled in.
+
+## With the package
+
+For an app that PM2 runs, on Node 22.15 or newer. In the app's folder (use the version of your Procpulse):
+
+```sh
+npm install https://github.com/hencydsouza24/procpulse/releases/download/v0.8.0/procpulse-agent.tgz
+```
+
+In its `.env`, or in the container's environment:
+
+```sh
+PM2_PUBLIC_KEY=<public key>
+PM2_SECRET_KEY=<secret key>
+PM2_MACHINE_NAME=<server name>
+KEYMETRICS_NODE=https://procpulse.example.com
+```
+
+In the PM2 ecosystem file, after any `node_args` already there:
+
+```json
+{ "name": "my-app", "script": "app.js", "node_args": "--import procpulse-agent" }
+```
+
+Then deploy, or run `pm2 delete` and `pm2 start` on that file. This connects PM2, sends the app's requests and metrics, and starts the [helper](#helper). The log of the app says `[procpulse] connected PM2 and started the helper`.
+
+- **An app with its own tracing keeps it.** When its `package.json` lists the OpenTelemetry SDK, Langfuse, Sentry, Datadog, New Relic or Elastic, the package only connects PM2 and starts the helper. To send requests from such an app too, see [Requests](requests.md#the-app-already-uses-opentelemetry). `PROCPULSE_OTEL=on` or `off` overrides the check.
+- **A PM2 that already reports elsewhere, such as PM2 Plus, is not switched.** Run `pm2 unlink`, then restart the app. In a container the variables decide, so there it does switch.
+- Other apps under the same PM2 only need the package and the line.
+- The helper comes back whenever an app with the package starts, also after you delete it.
+- With the variables in its environment, PM2 6 and 7 print the secret key in their own log when they start. Keep container logs private.
+- Without PM2 the package still sends requests and metrics. Set `OTEL_SERVICE_NAME` to name the app.
+
+## Without changing an app
+
+This gives everything except requests and OpenTelemetry metrics. Run it on each machine whose PM2 you want to watch:
 
 ```sh
 pm2 link <secret key> <public key> <server name> --info-node https://procpulse.example.com
 ```
 
-- Open **Servers** in the dashboard and name the server: it gives you the commands ready to copy, and shows when each part has connected. Every server gets its own key, shown once. The pair in `PROCPULSE_SECRET_KEY` and `PROCPULSE_PUBLIC_KEY` works too. Note the order: secret first.
+- Open **Servers** in the dashboard and name the server: the commands are there ready to copy. Every server gets its own key, shown once. The pair in `PROCPULSE_SECRET_KEY` and `PROCPULSE_PUBLIC_KEY` works too. Note the order: secret first.
 - Give every machine a **different** server name. Two machines with the same name overwrite each other.
 - The server appears within about 15 seconds.
 
@@ -22,25 +58,6 @@ pm2 start ~/procpulse-helper.mjs --name procpulse-helper
 ```
 
 It reads the address and keys that `pm2 link` saved, only connects outward, and only runs `pm2 stop`, `pm2 delete`, `pm2 scale` and `pm2 restart` with a fixed list of options. When a new Procpulse brings a new helper, **Servers** marks it out of date and gives you the update command. Read the file before running it: it has the same rights over PM2 as you do.
-
-## PM2 in a container
-
-Set these for the container instead of running `pm2 link`, and recreate it:
-
-```sh
-PM2_PUBLIC_KEY=<public key>
-PM2_SECRET_KEY=<secret key>
-PM2_MACHINE_NAME=<server name>
-KEYMETRICS_NODE=https://procpulse.example.com
-```
-
-For the helper, copy `helper.mjs` into the image and add it to your ecosystem file, so it comes back with every deploy:
-
-```json
-{ "name": "procpulse-helper", "script": "helper.mjs", "env": { "PM2_BIN": "/app/node_modules/.bin/pm2" } }
-```
-
-`PM2_BIN` is only needed when PM2 is not installed globally.
 
 ## Things to know
 

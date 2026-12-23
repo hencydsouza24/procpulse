@@ -5,6 +5,7 @@ import {Badge} from '@astryxdesign/core/Badge';
 import {Link} from '@astryxdesign/core/Link';
 import {CodeBlock} from '@astryxdesign/core/CodeBlock';
 import {Collapsible} from '@astryxdesign/core/Collapsible';
+import {INSTALL} from '@/components/molecules/PackageSetup.tsx';
 
 const FILE = '~/procpulse-helper.mjs';
 const download = () => `curl -fsSL ${location.origin}/helper.mjs -o ${FILE}`;
@@ -44,6 +45,12 @@ export function HelperStep({title, isDone, isUpdate}: {title: string; isDone: bo
         <Code code={isUpdate
           ? `${download()} && pm2 delete procpulse-helper && pm2 start ${FILE} --name procpulse-helper`
           : `${download()} && pm2 start ${FILE} --name procpulse-helper`} />
+        {isUpdate && (
+          <>
+            <Text>If an app there uses the procpulse-agent package, run this in its folder instead, then restart the app:</Text>
+            <Code code={INSTALL} />
+          </>
+        )}
         <Text type="supporting" color="secondary">
           It uses the connection saved by pm2 link, opens no ports, and has the same rights over PM2 as you do. <Link href="/helper.mjs" isExternalLink>Read the script first</Link>
         </Text>
