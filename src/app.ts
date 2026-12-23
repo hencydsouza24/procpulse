@@ -25,6 +25,8 @@ import { createStoreController } from './modules/store/store.controller.ts'
 import { openStore } from './modules/store/store.service.ts'
 import { createTokenController } from './modules/token/token.controller.ts'
 import { createTokenService } from './modules/token/token.service.ts'
+import { createTraceController } from './modules/trace/trace.controller.ts'
+import { createTraceService } from './modules/trace/trace.service.ts'
 import { createUpdates } from './modules/update/update.service.ts'
 import { createUserController } from './modules/user/user.controller.ts'
 import { openUsers } from './modules/user/user.service.ts'
@@ -35,8 +37,8 @@ export type Options = {
   host?: string; publicUrl?: string; oidc?: OidcOptions; retentionDays?: number; smtp?: SmtpOptions
   /** Where to look for new releases; leave out to never ask. */
   releasesUrl?: string
-  /** Only tests change this. */
-  pagerDutyUrl?: string
+  /** Only tests change these. */
+  pagerDutyUrl?: string; traceSettleMs?: number
 }
 
 export async function start(opts: Options) {
@@ -52,7 +54,9 @@ export async function start(opts: Options) {
   const checks = createChecks(store, notifier)
   const keys = createKeyService(store, opts)
   const tokens = createTokenService(store)
-  const mcp = createMcp(store, monitor, tokens)
+  const traces = createTraceService(store, { retentionDays: opts.retentionDays, settleMs: opts.traceSettleMs })
+  const trace = createTraceController(traces, keys)
+  const mcp = createMcp(store, monitor, tokens, traces)
   const updates = createUpdates(opts.releasesUrl)
   const auth = createAuthService(users)
   const oidc = opts.oidc && createOidc(opts.oidc, opts.publicUrl!.replace(/\/$/, '') + '/api/oidc/callback')
@@ -62,6 +66,7 @@ export async function start(opts: Options) {
       const url = new URL(req.url ?? '/', 'http://localhost')
       const path = url.pathname
       if (path === '/mcp') return await mcp.handle(req, res)
+      if (path === '/v1/traces') return await trace.receive(req, res)
       if (await route(req, res, url)) return
       // Page addresses belong to the UI's router; anything that looks like a file must exist.
       const isPage = !path.startsWith('/assets/') && !extname(path)
@@ -87,7 +92,7 @@ export async function start(opts: Options) {
     dashboard: createDashboardController(createDashboardService(store)),
     alert: createWatchController(alerts.rules),
     check: createWatchController(checks.checks),
-    checks, notifier, updates, hasSso: Boolean(oidc),
+    trace, checks, notifier, updates, hasSso: Boolean(oidc),
   }
   const route = createRouter({ open: publicRoutes(controllers), api: apiRoutes(controllers), currentUser: auth.currentUser })
 
@@ -106,6 +111,7 @@ export async function start(opts: Options) {
         http.close(() => resolve())
       })
       // Socket close handlers run a moment later; they touch only memory.
+      traces.close()
       store.close()
       users.close()
     },

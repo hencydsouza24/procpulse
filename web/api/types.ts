@@ -36,6 +36,12 @@ export type AppDetail = App & {at: number[]; shown: Target[]; metrics: Record<st
 export type Issue = {fingerprint: string; count: number; first: number; last: number; server: string; process: string; processId: number; message: string; stack?: string};
 export type Profile = {id: number; at: number; server: string; process: string; type: string; size: number};
 
+export type SpanKind = 'request' | 'job' | 'database' | 'external' | 'other';
+export type Operation = {service: string; kind: SpanKind; name: string; count: number; failed: number; total: number; mean: number; p95: number};
+export type TraceSummary = {id: string; at: number; service: string; name: string; duration: number; failed: boolean; steps: number};
+export type TraceStep = {id: string; parentId: string; service: string; kind: SpanKind; name: string; start: number; duration: number; failed: boolean; status?: number};
+export type Trace = TraceSummary & {spans: TraceStep[]};
+
 type Notified = {id: number; name: string; hasWebhook: boolean; hasPagerduty: boolean; email: string; paused: boolean};
 export type Rule = Notified & {
   type: string; operator: string; threshold: number; metric?: string | null; servers: string[]; processes: string[]; action: string; cooldown: number; hold: number;

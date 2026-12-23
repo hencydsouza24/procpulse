@@ -2,7 +2,7 @@
 
 **What to build:** Read a CPU or heap profile without downloading it.
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [x] Flame chart
 - [x] Delete a profile

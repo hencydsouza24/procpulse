@@ -2,7 +2,7 @@
 
 **What to build:** An offline server stays listed until it is removed.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Admin removes an offline server
-- [ ] Its history can be kept or deleted
+- [x] Admin removes an offline server
+- [x] Its history can be kept or deleted

@@ -2,7 +2,7 @@ import {keepPreviousData, queryOptions, useQuery, type UseQueryOptions} from '@t
 import {ApiError, client} from './client.ts';
 import type {Range} from '@/hooks/useRange.ts';
 import type {
-  App, AppDetail, Check, CheckHistory, Dashboard, DashboardData, Issue, Key, LogLine, LogQuery, Me, MonitorEvent, ProcessDetail, Profile, Result, Rule, Server, Settings, Token, Release, TrendData, User,
+  App, AppDetail, Check, CheckHistory, Dashboard, DashboardData, Issue, Key, LogLine, LogQuery, Me, MonitorEvent, Operation, ProcessDetail, Profile, Result, Rule, Server, Settings, Token, Release, Trace, TraceSummary, TrendData, User,
 } from './types.ts';
 
 const LIVE = 2_000;
@@ -57,6 +57,12 @@ export const useProfileFile = (id: number) => useQuery({
   queryFn: async () => (await client.get<string>('/profile', {params: {id}, responseType: 'text', transformResponse: (text, _, status) => (status === 200 ? text : JSON.parse(text))})).data,
   staleTime: Infinity,
 });
+
+export const useOperations = (range: Range, service?: string) =>
+  useGet<{services: string[]; operations: Operation[]}>('operations', '/operations', {...range, service}, {refetchInterval: SLOW, placeholderData: keepPreviousData});
+export const useTraces = (range: Range, filter: {service?: string; name?: string; show?: string}) =>
+  useGet<TraceSummary[]>('traces', '/traces', {...range, ...filter}, {refetchInterval: SLOW, placeholderData: keepPreviousData});
+export const useTrace = (id: string) => useGet<Trace>('trace', '/trace', {id}, {refetchInterval: false});
 
 export const useRules = () => useGet<Rule[]>('alerts', '/alerts');
 export const useChecks = () => useGet<Check[]>('checks', '/checks');

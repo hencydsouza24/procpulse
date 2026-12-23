@@ -4,12 +4,12 @@
 
 - **Server cards:** load averages, uptime, total memory, memory used by your apps, processes online, platform and versions.
 - **Process table:** status, CPU, memory, restarts, uptime, and trend lines for CPU and memory. Click a name for details.
-- **Trends:** over the last hour, day, week or 30 days: up/down strip with uptime, CPU and memory of the busiest apps, server CPU, memory and disk (needs the helper), app starts and exceptions, and log volume. Uptime counts only the time PM2 was reporting; grey means nothing was reported. Trends start when you update to this version.
+- **Trends:** over a preset range up to 30 days, or your own dates: up/down strip with uptime, CPU and memory of the busiest apps, server CPU, memory and disk (needs the helper), app starts and exceptions, and log volume. Uptime counts only the time PM2 was reporting; grey means nothing was reported. Trends start when you update to this version.
 - **Events:** restarts, exits and uncaught exceptions, newest first.
 
 ## Process page
 
-Admins get controls at the top. Restart, reload and stop are buttons; profiles, resetting the restart counter and delete are under **More**. The tabs below hold the charts (last hour, day, week or 30 days), live logs, events with stack traces, and PM2 settings.
+Admins get controls at the top. Restart, reload and stop are buttons; profiles, resetting the restart counter and delete are under **More**. The tabs below hold the charts, live logs, events with stack traces, and PM2 settings.
 
 Heap, event loop latency, active handles and active requests are collected by PM2 itself.
 
@@ -49,6 +49,9 @@ With the helper, admins can open the **Settings** tab on a process: memory limit
 
 ## Other pages
 
+- **Apps:** one row per app across all servers, with its instances merged: errors, response time, requests per minute (these two need `@pm2/io` in the app), `NODE_ENV`, and the git version if PM2 runs with `PM2_ENABLE_GIT_PARSING=true`.
+- **Requests:** slow endpoints, jobs and queries, step by step. Needs [OpenTelemetry in the app](requests.md).
+- **Servers:** keys, the helper, and removing a server that is gone. A removed server comes back if it connects again.
 - **Logs:** live tail of every server or one app, newest at the bottom, with search. Scroll up and it holds still until you press **Jump to newest**. To look further back, set **Up to** a date and time or press **Older lines**.
 - **Errors and profiles:** exceptions grouped by message and stack frame. Admins can open a CPU or heap profile as a flame chart with the slowest functions below it, download it or delete it. Choose a box in the chart to zoom into it.
 - **Dashboards:** your own charts, shared with everyone who can sign in. A chart draws CPU, memory, restarts or a custom metric for up to five apps, from any server, as lines or filled areas.

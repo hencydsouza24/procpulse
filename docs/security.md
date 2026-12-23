@@ -60,4 +60,4 @@ TINYAUTH_OIDC_CLIENTS_PROCPULSE_TRUSTEDREDIRECTURIS: https://procpulse.example.c
 - **Uptime checks** make Procpulse connect to any address an admin enters, including internal ones.
 - **Logs** are stored in the database and may hold secrets your apps print.
 - **Always use HTTPS** between machines.
-- `/api/node/verifyPM2` and `/agent` are reachable without login, protected by the key pair. The static page files are public and contain no data.
+- `/api/node/verifyPM2`, `/agent` and `/v1/traces` are reachable without login, protected by the key pair. The static page files are public and contain no data.

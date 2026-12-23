@@ -16,6 +16,7 @@ Self-hosted monitoring for [PM2](https://github.com/Unitech/pm2). Your servers r
 - Live logs with search, and stored history (30 days by default)
 - Alerts and HTTP/TCP uptime checks, sent to Slack or any webhook, email or PagerDuty; a rule can also restart or profile the app
 - Your own dashboards, shared with the team
+- [Requests](docs/requests.md): slow endpoints and database queries, step by step, from any app that uses OpenTelemetry
 - An [MCP endpoint](docs/agents.md) so AI agents can read status and logs, and control processes if you allow it
 - Server keys, API tokens and users managed from the dashboard
 - Single sign-on (OIDC), or local logins, with admin and viewer roles, with lockout after repeated wrong passwords
@@ -53,6 +54,7 @@ To monitor other machines, [deploy with HTTPS](docs/deploying.md) first.
 | [Deploying](docs/deploying.md) | Docker, HTTPS, updates, backup and restore |
 | [Users and security](docs/security.md) | Roles, passwords, what to protect |
 | [Using the dashboard](docs/dashboard.md) | What each number means and where it comes from |
+| [Requests](docs/requests.md) | Sending traces with OpenTelemetry, what is stored |
 | [Agent access](docs/agents.md) | MCP setup, tools and risks |
 | [Troubleshooting](docs/troubleshooting.md) | Server not appearing, login problems |
 | [Development](docs/development.md) | Running from source, tests, releases, layout |
@@ -73,7 +75,7 @@ To monitor other machines, [deploy with HTTPS](docs/deploying.md) first.
 | Dashboards | Working |
 | MCP endpoint | Tested with the official SDK client |
 | Custom actions, custom metrics, CPU and heap profiling | Working, checked with a real app using `@pm2/io` |
-| Tracing | Not built |
+| Requests (OpenTelemetry tracing) | Working, checked with a real Express and MongoDB app |
 
 Tickets live in [`.scratch/procpulse/issues`](.scratch/procpulse/issues).
 

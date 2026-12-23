@@ -10,6 +10,7 @@ import type { Notifier } from '../modules/notification/notification.service.ts'
 import type { createWatchController } from '../modules/notification/watch.controller.ts'
 import type { createStoreController } from '../modules/store/store.controller.ts'
 import type { createTokenController } from '../modules/token/token.controller.ts'
+import type { createTraceController } from '../modules/trace/trace.controller.ts'
 import type { Updates } from '../modules/update/update.service.ts'
 import type { createUserController } from '../modules/user/user.controller.ts'
 
@@ -23,6 +24,7 @@ export type Controllers = {
   app: ReturnType<typeof createAppController>
   store: ReturnType<typeof createStoreController>
   dashboard: ReturnType<typeof createDashboardController>
+  trace: ReturnType<typeof createTraceController>
   alert: Watch
   check: Watch
   checks: ReturnType<typeof createChecks>
@@ -51,7 +53,7 @@ export const publicRoutes = ({ auth, key, hasSso }: Controllers): Routes<PublicC
   }),
 })
 
-export const apiRoutes = ({ auth, user, key, token, monitor, app, store, dashboard, alert, check, checks, notifier, updates }: Controllers): Routes => ({
+export const apiRoutes = ({ auth, user, key, token, monitor, app, store, dashboard, trace, alert, check, checks, notifier, updates }: Controllers): Routes => ({
   'GET /api/me': auth.me,
   'GET /api/version': () => [200, updates.version()],
 
@@ -86,6 +88,10 @@ export const apiRoutes = ({ auth, user, key, token, monitor, app, store, dashboa
   'GET /api/profiles': store.profiles,
   'GET /api/profile': adminOnly(store.downloadProfile),
   'DELETE /api/profile': store.removeProfile,
+
+  'GET /api/operations': trace.operations,
+  'GET /api/traces': trace.list,
+  'GET /api/trace': trace.read,
 
   'GET /api/dashboards': dashboard.list,
   'GET /api/dashboard': dashboard.read,

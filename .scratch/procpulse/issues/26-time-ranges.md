@@ -2,8 +2,8 @@
 
 **What to build:** More control over the charts.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] 6h and 14d
-- [ ] Custom from and to
-- [ ] Instances of one app overlaid on one chart
+- [x] 6h and 14d
+- [x] Custom from and to
+- [x] Instances of one app overlaid on one chart
