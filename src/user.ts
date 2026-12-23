@@ -9,9 +9,10 @@ if (!name || !role) {
 }
 
 function askHidden(question: string) {
-  process.stderr.write(question)
   const muted = new Writable({ write: (_chunk, _encoding, done) => done() })
   const input = createInterface({ input: process.stdin, output: muted, terminal: true })
+  // Printed only now that the terminal is in raw mode, so fast typing is never echoed.
+  process.stderr.write(question)
   return new Promise<string>(resolve => input.question('', answer => {
     input.close()
     process.stderr.write('\n')

@@ -2,12 +2,11 @@ import { createServer, type IncomingMessage } from 'node:http'
 import { timingSafeEqual, createHash, randomBytes } from 'node:crypto'
 import { readdirSync, readFileSync, existsSync } from 'node:fs'
 import { extname, join } from 'node:path'
-import { WebSocketServer, type WebSocket } from 'ws'
-import jsonPatch from 'fast-json-patch'
+import { WebSocketServer } from 'ws'
 import { openUsers } from './users.ts'
+import { createMonitor } from './monitor.ts'
 
 export type Options = { publicKey: string; secretKey: string; dbPath: string; port: number; host?: string; publicUrl?: string }
-type Server = { name: string; online: boolean; socket: WebSocket; status?: any }
 
 const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' }
 const webDir = join(import.meta.dirname, '../web/dist')
@@ -45,7 +44,7 @@ function readJson(req: IncomingMessage): Promise<any> {
 }
 
 export async function start(opts: Options) {
-  const servers = new Map<string, Server>()
+  const monitor = createMonitor()
   const assets = loadAssets()
   const users = openUsers(opts.dbPath)
   // shortcut: sessions and lockouts live in memory, a restart signs everyone out.
@@ -60,23 +59,14 @@ export async function start(opts: Options) {
     return session && session.expires > Date.now() ? users.find(session.name) : undefined
   }
 
-  const view = () => [...servers.values()].map(({ name, online, status }) => ({
-    name,
-    online,
-    hostname: status?.data?.server?.hostname ?? null,
-    processes: (status?.data?.process ?? []).map((p: any) => ({
-      id: p.pm_id, name: p.name, status: p.status, cpu: p.cpu, memory: p.memory,
-      restarts: p.restart_time, startedAt: p.pm_uptime,
-    })),
-  }))
-
   const http = createServer(async (req, res) => {
     const reply = (code: number, body: unknown, headers: Record<string, string> = {}) => {
       res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers }).end(JSON.stringify(body))
     }
     const cookie = (value: string, seconds: number) =>
       ({ 'set-cookie': `session=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${seconds}${secure}` })
-    const route = `${req.method} ${req.url}`
+    const url = new URL(req.url ?? '/', 'http://localhost')
+    const route = `${req.method} ${url.pathname}`
 
     if (route === 'POST /api/node/verifyPM2') {
       const data = await readJson(req)
@@ -108,7 +98,12 @@ export async function start(opts: Options) {
       const user = currentUser(req)
       if (!user) return reply(401, { msg: 'login required' })
       if (route === 'GET /api/me') return reply(200, user)
-      if (route === 'GET /api/servers') return reply(200, view())
+      if (route === 'GET /api/servers') return reply(200, monitor.servers())
+      if (route === 'GET /api/events') return reply(200, monitor.events())
+      if (route === 'GET /api/process') {
+        const found = monitor.process(url.searchParams.get('server') ?? '', Number(url.searchParams.get('id') ?? NaN))
+        return found ? reply(200, found) : reply(404, { msg: 'no such process' })
+      }
       if (route === 'GET /api/users') return user.role === 'admin' ? reply(200, users.list()) : reply(403, { msg: 'admins only' })
       return reply(404, { msg: 'not found' })
     }
@@ -126,21 +121,17 @@ export async function start(opts: Options) {
 
   wss.on('connection', (socket, req) => {
     const name = String(req.headers['x-km-server'] || 'unknown')
-    const server: Server = { name, online: true, socket, status: servers.get(name)?.status }
-    servers.set(name, server)
+    const server = monitor.connect(name)
     socket.on('message', raw => {
       try {
         const { channel, payload } = JSON.parse(raw.toString())
-        if (channel === 'status' && payload?.data) server.status = payload
-        else if (channel === 'status:patch' && server.status) {
-          server.status = jsonPatch.applyPatch(server.status, payload, true, false).newDocument
-        }
+        server.receive(channel, payload)
       } catch (error) {
         console.warn(`bad message from ${name}: ${(error as Error).message.split('\n')[0]}`)
       }
     })
     socket.on('error', () => {})
-    socket.on('close', () => { server.online = false })
+    socket.on('close', () => server.disconnect())
   })
 
   await new Promise<void>(resolve => http.listen(opts.port, opts.host ?? '127.0.0.1', resolve))

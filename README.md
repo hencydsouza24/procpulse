@@ -1,40 +1,74 @@
 # Procpulse
 
-Self-hosted PM2 monitoring. Spec and tickets: `.scratch/procpulse/`.
+Self-hosted monitoring for [PM2](https://github.com/Unitech/pm2). Your servers report to a dashboard you run, using the agent that already ships with PM2. No changes to your apps, no paid plan.
 
-## Run
+![Overview: server health, process table with trends, recent events](docs/images/overview.png)
 
-Needs Node 24.
+> **Early.** Monitoring works. Alerts, stored history and process controls are not built yet. See [Status](#status).
 
-```sh
-npm install
-npm run build
-npm run user -- <name> admin        # asks for a password (12+ characters)
-PROCPULSE_PUBLIC_KEY=<any> PROCPULSE_SECRET_KEY=<long random> npm start
-```
+## What you get today
 
-Listens on 127.0.0.1:4000 unless `HOST` is set. Re-run `npm run user` to reset a password or change a role.
+- Every server and process in one place: status, CPU, memory, restarts, uptime
+- Server load, total memory, Node and PM2 versions
+- Per-process charts: CPU, memory, restarts, heap, event loop latency, active handles and requests
+- Restart events and uncaught exceptions with stack traces
+- Logins with admin and viewer roles, with lockout after repeated wrong passwords
+- One small container, data on a volume
 
-## Connect a PM2
+## Quick start
 
-```sh
-pm2 link <secret> <public> <server-name> --info-node http://127.0.0.1:4000
-```
-
-`pm2 unlink` disconnects. Linking replaces any existing PM2 Plus link on that machine.
-
-Tested with pm2 7.1.4.
-
-## Docker
+You need Docker.
 
 ```sh
-cp .env.example .env                 # fill in the two keys
-docker compose up -d --build         # 127.0.0.1:4000, data in the procpulse-data volume
-docker compose run --rm procpulse node src/user.ts <name> admin
+git clone https://github.com/hencydsouza24/procpulse.git && cd procpulse
+cp .env.example .env
 ```
 
-For HTTPS on a real server set `PROCPULSE_DOMAIN` and `PROCPULSE_PUBLIC_URL` in `.env`, point DNS at it, then `docker compose --profile https up -d`. `docker compose down -v` deletes the data.
+Set `PROCPULSE_PUBLIC_KEY` (any name) and `PROCPULSE_SECRET_KEY` (`openssl rand -hex 32`) in `.env`, then:
 
-## Release
+```sh
+docker compose up -d --build
+docker compose run --rm procpulse node src/user.ts alice admin   # asks for a password
+```
 
-Push a tag like `v0.1.0`. `.github/workflows/release.yml` runs tests, publishes amd64 and arm64 images to `ghcr.io/<owner>/<repo>` and creates a GitHub release. Set `PROCPULSE_IMAGE` to that image and use `docker compose pull` to deploy it.
+Open http://127.0.0.1:4000 and sign in. Then connect a PM2 on the same machine:
+
+```sh
+pm2 link <secret key> <public key> my-server --info-node http://127.0.0.1:4000
+```
+
+To monitor other machines, [deploy with HTTPS](docs/deploying.md) first.
+
+## Guides
+
+| Guide | Covers |
+|---|---|
+| [Connecting servers](docs/connecting-servers.md) | Linking PM2, naming, unlinking |
+| [Deploying](docs/deploying.md) | Docker, HTTPS, updates, backup and restore |
+| [Users and security](docs/security.md) | Roles, passwords, what to protect |
+| [Using the dashboard](docs/dashboard.md) | What each number means and where it comes from |
+| [Troubleshooting](docs/troubleshooting.md) | Server not appearing, login problems |
+| [Development](docs/development.md) | Running from source, tests, releases, layout |
+
+## Status
+
+| Feature | State |
+|---|---|
+| Live view, charts, events, exceptions | Working |
+| Login and roles | Working |
+| Docker image | Working locally |
+| Release workflow (GitHub Container Registry) | Written, not yet run |
+| Server CPU % and disk usage | Planned (needs the helper) |
+| Restart, reload, start, stop, delete | Planned |
+| Live logs, log search | Planned |
+| Stored history (today: last hour, in memory) | Planned |
+| Alerts (Slack, webhook), uptime checks | Planned |
+| Custom metrics, tracing, profiling | Planned |
+
+Tickets live in [`.scratch/procpulse/issues`](.scratch/procpulse/issues).
+
+## How it works
+
+The PM2 agent can be pointed at any server. It registers over HTTP, then streams process status, events and exceptions over a websocket. Procpulse implements the receiving side. The protocol is not officially documented, so it may change between PM2 releases. Tested with PM2 7.1.4.
+
+Procpulse is not affiliated with PM2 or Keymetrics.

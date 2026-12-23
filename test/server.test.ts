@@ -104,3 +104,30 @@ test('an empty public URL still gives the agent a full websocket address', async
   const body: any = await (await verify(`http://127.0.0.1:${app.port}`, 'sec')).json()
   assert.equal(body.endpoints.ws, `ws://127.0.0.1:${app.port}/agent`)
 })
+
+test('dashboard data: server health, process detail with history, and recent events', async t => {
+  const { url } = await boot(t)
+  const read = async (path: string) => (await get(url, path, cookies.get(url))).json() as any
+  const ws = await agent(url)
+  ws.send(JSON.stringify(fixture.status))
+  ws.send(JSON.stringify(fixture.event))
+  ws.send(JSON.stringify(fixture.exception))
+  const [s] = await until(url, s => s[0]?.processes.length === 1)
+  assert.equal(s.server.totalMemory, 17179869184)
+  assert.equal(s.server.nodeVersion, 'v24.22.3')
+  assert.equal(s.processes[0].metrics['Heap Usage'], 55.08)
+
+  const events = await read('/api/events')
+  assert.deepEqual(events.map((e: any) => [e.type, e.process, e.message]), [
+    ['exception', 'probe-app', 'probe boom'],
+    ['event', 'probe-app', 'exit'],
+  ])
+
+  const detail = await read('/api/process?server=web-1&id=0')
+  assert.equal(detail.process.name, 'probe-app')
+  assert.equal(detail.history.length, 1)
+  assert.equal(detail.history[0].metrics['Used Heap Size'], 6.11)
+  assert.equal(detail.events.length, 2)
+  assert.equal((await get(url, '/api/process?server=web-1&id=99', cookies.get(url))).status, 404)
+  assert.equal((await get(url, '/api/events')).status, 401)
+})

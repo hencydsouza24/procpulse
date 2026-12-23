@@ -1,0 +1,64 @@
+# Deploying
+
+Use a small server of its own. If Procpulse shares a machine with your apps, it goes down when they do.
+
+## HTTPS with the included Caddy
+
+1. Point a DNS name at the server and open ports 80 and 443.
+2. In `.env`:
+
+   ```sh
+   PROCPULSE_DOMAIN=procpulse.example.com
+   PROCPULSE_PUBLIC_URL=https://procpulse.example.com
+   ```
+3. `docker compose --profile https up -d --build`
+
+Caddy gets the certificate and forwards websockets. `PROCPULSE_PUBLIC_URL` matters: agents are told to connect to this address, and it marks the login cookie as secure.
+
+The HTTPS profile has had a configuration check only; it has not been run against a real domain yet.
+
+If you already run a reverse proxy, skip the profile, forward to `127.0.0.1:4000` with websocket upgrade enabled, and set `PROCPULSE_PUBLIC_URL`.
+
+## Settings
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PROCPULSE_PUBLIC_KEY` | required | Key agents present |
+| `PROCPULSE_SECRET_KEY` | required | Secret agents present |
+| `PROCPULSE_PUBLIC_URL` | from the request | Address agents connect to |
+| `PROCPULSE_DOMAIN` | `localhost` | Name Caddy serves |
+| `PROCPULSE_PORT` | `4000` | Local port published by compose |
+| `PROCPULSE_IMAGE` | `procpulse:local` | Image to run |
+
+## Updating
+
+```sh
+git pull && docker compose up -d --build
+```
+
+With a released image, set `PROCPULSE_IMAGE` and run `docker compose pull && docker compose up -d`.
+
+A restart signs everyone out and clears the charts and events, which are held in memory. Users are kept.
+
+## Volumes, backup and restore
+
+| Volume | Holds |
+|---|---|
+| `procpulse-data` | User database |
+| `caddy-data`, `caddy-config` | Certificates |
+
+Back up:
+
+```sh
+docker compose exec -T procpulse cat /data/procpulse.db > procpulse-backup.db
+```
+
+Restore:
+
+```sh
+docker compose stop procpulse
+docker compose run --rm -T procpulse sh -c 'cat > /data/procpulse.db' < procpulse-backup.db
+docker compose start procpulse
+```
+
+The backup holds password hashes. Store it somewhere private. `docker compose down -v` **deletes** all volumes.
