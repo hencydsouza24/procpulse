@@ -27,7 +27,7 @@ cp .env.example .env
 Set `PROCPULSE_PUBLIC_KEY` (any name) and `PROCPULSE_SECRET_KEY` (`openssl rand -hex 32`) in `.env`, then:
 
 ```sh
-docker compose up -d --build
+docker compose up -d --build     # or skip the build: set PROCPULSE_IMAGE=ghcr.io/hencydsouza24/procpulse:0.1.0 in .env and drop --build
 docker compose run --rm procpulse node src/user.ts alice admin   # asks for a password
 ```
 
@@ -57,7 +57,7 @@ To monitor other machines, [deploy with HTTPS](docs/deploying.md) first.
 | Live view, charts, events, exceptions | Working |
 | Login and roles | Working |
 | Docker image | Working locally |
-| Release workflow (GitHub Container Registry) | Written, not yet run |
+| Released image: `ghcr.io/hencydsouza24/procpulse` (amd64, arm64) | Working |
 | Server CPU % and disk usage | Planned (needs the helper) |
 | Restart, reload, start, stop, delete | Planned |
 | Live logs, log search | Planned |

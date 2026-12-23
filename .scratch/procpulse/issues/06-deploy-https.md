@@ -4,10 +4,10 @@
 
 **Blocked by:** 02
 
-**Status:** in progress: image, compose and release workflow written; nothing deployed yet
+**Status:** in progress: v0.1.0 image published; not deployed to a server yet
 
 - [x] Docker image with data on a volume (run locally, real agent connected)
-- [ ] Release workflow run on GitHub (needs a repository)
+- [x] Release workflow run on GitHub (v0.1.0 published 2026-12-23)
 - [ ] HTTPS domain
 - [ ] Survives reboot
 - [ ] Agent connects over TLS

@@ -41,4 +41,4 @@ Follow `AGENTS.md` for UI work.
 
 ## Releasing
 
-Push a tag such as `v0.1.0`. The `release` workflow tests, publishes amd64 and arm64 images to `ghcr.io/hencydsouza24/procpulse`, and creates a GitHub release. A new package may be private until you change its visibility on GitHub.
+Push a tag such as `v0.1.0`. The `release` workflow tests, publishes amd64 and arm64 images to `ghcr.io/hencydsouza24/procpulse`, and creates a GitHub release.
