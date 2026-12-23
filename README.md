@@ -72,3 +72,7 @@ Tickets live in [`.scratch/procpulse/issues`](.scratch/procpulse/issues).
 The PM2 agent can be pointed at any server. It registers over HTTP, then streams process status, events and exceptions over a websocket. Procpulse implements the receiving side. The protocol is not officially documented, so it may change between PM2 releases. Tested with PM2 7.1.4.
 
 Procpulse is not affiliated with PM2 or Keymetrics.
+
+## License
+
+[MIT](LICENSE)
