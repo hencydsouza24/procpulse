@@ -7,13 +7,13 @@ import { openUsers, type Role } from './users.ts'
 import { openStore } from './store.ts'
 import { createMonitor, type Result } from './monitor.ts'
 import { createOidc, type OidcOptions } from './oidc.ts'
-import { createAlerts } from './alerts.ts'
+import { createAlerts, type SmtpOptions } from './alerts.ts'
 import { createMcp } from './mcp.ts'
 import { createAdmin } from './admin.ts'
 
 export type Options = {
   publicKey: string; secretKey: string; dbPath: string; port: number
-  host?: string; publicUrl?: string; oidc?: OidcOptions; retentionDays?: number
+  host?: string; publicUrl?: string; oidc?: OidcOptions; retentionDays?: number; smtp?: SmtpOptions
 }
 
 const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' }
@@ -59,7 +59,7 @@ export async function start(opts: Options) {
   const users = openUsers(opts.dbPath)
   const store = openStore(opts.dbPath, { retentionDays: opts.retentionDays })
   const monitor = createMonitor(store)
-  const alerts = createAlerts(store, monitor)
+  const alerts = createAlerts(store, monitor, opts.smtp)
   const mcp = createMcp(store, monitor)
 
   // shortcut: sessions and lockouts live in memory, a restart signs everyone out.

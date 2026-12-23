@@ -4,18 +4,18 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import WebSocket from 'ws'
-import { start } from '../src/server.ts'
+import { start, type Options } from '../src/server.ts'
 import { addUser } from '../src/users.ts'
 import fixture from './fixtures/agent.json' with { type: 'json' }
 
 const password = 'correct horse battery'
 
-export async function boot(t: any) {
+export async function boot(t: any, options: Partial<Options> = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'procpulse-'))
   const dbPath = join(dir, 'test.db')
   await addUser(dbPath, 'root', password, 'admin')
   await addUser(dbPath, 'guest', password, 'viewer')
-  const app = await start({ publicKey: 'pub', secretKey: 'sec', dbPath, port: 0 })
+  const app = await start({ publicKey: 'pub', secretKey: 'sec', dbPath, port: 0, ...options })
   t.after(async () => { await app.close(); rmSync(dir, { recursive: true }) })
   const url = `http://127.0.0.1:${app.port}`
   const signIn = async (name: string) =>
@@ -53,8 +53,8 @@ export async function eventually<T>(read: () => Promise<T>, ok: (value: T) => bo
   assert.fail('condition not reached: ' + JSON.stringify(await read()))
 }
 
-export async function connected(t: any) {
-  const app = await boot(t)
+export async function connected(t: any, options: Partial<Options> = {}) {
+  const app = await boot(t, options)
   const agent = await peer(t, app.url)
   agent.send(fixture.status)
   await eventually(() => app.read('/api/servers'), s => s[0]?.processes.length === 1)

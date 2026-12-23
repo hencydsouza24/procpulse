@@ -20,6 +20,11 @@ if (oidc && (!oidc.clientId || !oidc.clientSecret || !publicUrl)) {
   console.error('OIDC needs PROCPULSE_OIDC_CLIENT_ID, PROCPULSE_OIDC_CLIENT_SECRET and PROCPULSE_PUBLIC_URL')
   process.exit(1)
 }
-const app = await start({ oidc, retentionDays: Number(env.PROCPULSE_RETENTION_DAYS) || undefined, publicKey, secretKey, publicUrl, dbPath: PROCPULSE_DB || 'procpulse.db', host: HOST, port: Number(PORT || 4000) })
+const smtp = env.PROCPULSE_SMTP_URL ? { url: env.PROCPULSE_SMTP_URL, from: env.PROCPULSE_SMTP_FROM ?? '' } : undefined
+if (smtp && !smtp.from) {
+  console.error('Email needs PROCPULSE_SMTP_FROM, the sender address')
+  process.exit(1)
+}
+const app = await start({ oidc, smtp, retentionDays: Number(env.PROCPULSE_RETENTION_DAYS) || undefined, publicKey, secretKey, publicUrl, dbPath: PROCPULSE_DB || 'procpulse.db', host: HOST, port: Number(PORT || 4000) })
 console.log(`Procpulse listening on ${HOST || '127.0.0.1'}:${app.port}`)
 process.on('SIGTERM', () => app.close().then(() => process.exit(0)))
