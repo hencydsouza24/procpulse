@@ -12,7 +12,7 @@ Self-hosted monitoring for [PM2](https://github.com/Unitech/pm2). Your servers r
 - Server load, total memory, Node and PM2 versions
 - Per-process charts: CPU, memory, restarts, heap, event loop latency, active handles and requests
 - Restart events and uncaught exceptions with stack traces
-- Logins with admin and viewer roles, with lockout after repeated wrong passwords
+- Single sign-on (OIDC), or local logins, with admin and viewer roles, with lockout after repeated wrong passwords
 - One small container, data on a volume
 
 ## Quick start

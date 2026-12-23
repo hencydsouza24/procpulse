@@ -3,10 +3,11 @@ import { timingSafeEqual, createHash, randomBytes } from 'node:crypto'
 import { readdirSync, readFileSync, existsSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { WebSocketServer } from 'ws'
-import { openUsers } from './users.ts'
+import { openUsers, type Role } from './users.ts'
 import { createMonitor } from './monitor.ts'
+import { createOidc, type OidcOptions } from './oidc.ts'
 
-export type Options = { publicKey: string; secretKey: string; dbPath: string; port: number; host?: string; publicUrl?: string }
+export type Options = { publicKey: string; secretKey: string; dbPath: string; port: number; host?: string; publicUrl?: string; oidc?: OidcOptions }
 
 const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' }
 const webDir = join(import.meta.dirname, '../web/dist')
@@ -48,7 +49,8 @@ export async function start(opts: Options) {
   const assets = loadAssets()
   const users = openUsers(opts.dbPath)
   // shortcut: sessions and lockouts live in memory, a restart signs everyone out.
-  const sessions = new Map<string, { name: string; expires: number }>()
+  // A role is stored only for provider sign-ins; local users are looked up on each request.
+  const sessions = new Map<string, { name: string; expires: number; role?: Role }>()
   const failures = new Map<string, { count: number; until: number }>()
   const secure = opts.publicUrl?.startsWith('https:') ? '; Secure' : ''
   const authorized = (pub: unknown, sec: unknown) => same(pub, opts.publicKey) && same(sec, opts.secretKey)
@@ -56,7 +58,15 @@ export async function start(opts: Options) {
   const token = (req: IncomingMessage) => /(?:^|;\s*)session=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1] ?? ''
   const currentUser = (req: IncomingMessage) => {
     const session = sessions.get(token(req))
-    return session && session.expires > Date.now() ? users.find(session.name) : undefined
+    if (!session || session.expires <= Date.now()) return
+    return session.role ? { name: session.name, role: session.role } : users.find(session.name)
+  }
+  if (opts.oidc && !opts.publicUrl) throw new Error('OIDC needs the public URL, to build the redirect address')
+  const oidc = opts.oidc && createOidc(opts.oidc, opts.publicUrl!.replace(/\/$/, '') + '/api/oidc/callback')
+  const signIn = (name: string, role?: Role) => {
+    const id = randomBytes(32).toString('base64url')
+    sessions.set(id, { name, role, expires: Date.now() + SESSION_MS })
+    return id
   }
 
   const http = createServer(async (req, res) => {
@@ -86,9 +96,29 @@ export async function start(opts: Options) {
       const user = await users.check(data.name, data.password)
       if (!user) return reply(401, { msg: 'wrong name or password' })
       failures.delete(key)
-      const id = randomBytes(32).toString('base64url')
-      sessions.set(id, { name: user.name, expires: Date.now() + SESSION_MS })
-      return reply(200, user, cookie(id, SESSION_MS / 1000))
+      return reply(200, user, cookie(signIn(user.name), SESSION_MS / 1000))
+    }
+    if (route === 'GET /api/auth') return reply(200, { sso: Boolean(oidc), password: users.list().length > 0 })
+    if (oidc && (route === 'GET /api/oidc/login' || route === 'GET /api/oidc/callback')) {
+      const fail = (code: number, message: string) =>
+        res.writeHead(code, { 'content-type': 'text/html; charset=utf-8' }).end(`<p>${message}</p><p><a href="/">Back to Procpulse</a></p>`)
+      try {
+        if (url.pathname === '/api/oidc/login') {
+          const flow = await oidc.begin()
+          // Lax, because the provider sends the browser back from another site.
+          return res.writeHead(302, {
+            location: flow.url,
+            'set-cookie': `oidc=${flow.id}; Path=/api/oidc; HttpOnly; SameSite=Lax; Max-Age=600${secure}`,
+          }).end()
+        }
+        const flowId = /(?:^|;\s*)oidc=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1] ?? ''
+        const user = await oidc.finish(flowId, url.search)
+        if (user === 'denied') return fail(403, 'This account is not allowed to use Procpulse.')
+        return res.writeHead(302, { location: '/', ...cookie(signIn(user.name, user.role), SESSION_MS / 1000) }).end()
+      } catch (error) {
+        console.warn(`sign-in failed: ${(error as Error).message}`)
+        return fail(url.pathname === '/api/oidc/login' ? 502 : 401, 'Sign-in failed. Try again.')
+      }
     }
     if (route === 'POST /api/logout') {
       sessions.delete(token(req))
