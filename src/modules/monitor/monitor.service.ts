@@ -155,6 +155,11 @@ export function createMonitor(store: Store, helperHash?: string) {
       record({ at: Date.now(), server: name, process, processId, type: 'action', message: `${what} by ${who}: ${result.ok ? 'done' : 'failed, ' + (result.message ?? 'PM2 refused')}` })
       return result
     },
+    /** Whether PM2 on a connected server runs this app, and so already delivers its output. */
+    hasProcess: ({ service, host, pid }: { service: string; host: string; pid: number }) => [...servers.values()].some(s => {
+      const { server, process = [] } = s.status?.data ?? {}
+      return s.online && process.some((p: any) => p.name === service || (p.pid === pid && server?.hostname === host))
+    }),
     settings: (name: string, processId: number) => viaHelper(name, processId, 'settings'),
     configure: (name: string, processId: number, settings: unknown) => viaHelper(name, processId, 'configure', settings),
     agent(name: string, send: Send) {

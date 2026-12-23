@@ -79,6 +79,7 @@ To monitor other machines, [deploy with HTTPS](docs/deploying.md) first.
 | Custom actions, custom metrics, CPU and heap profiling | Working, checked with a real app using `@pm2/io` |
 | Requests and service map (OpenTelemetry tracing) | Working, checked with a real Express and MongoDB app |
 | OpenTelemetry metrics | Working, checked with a real Node.js app |
+| OpenTelemetry logs, for apps that PM2 does not run | Working, checked with a real app using Winston |
 
 Tickets live in [`.scratch/procpulse/issues`](.scratch/procpulse/issues).
 

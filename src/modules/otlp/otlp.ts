@@ -2,7 +2,10 @@
 export const list = (value: unknown): any[] => (Array.isArray(value) ? value : [])
 /** Nanoseconds since 1970 do not fit a plain number exactly. */
 export const nanos = (value: unknown) => (/^\d+$/.test(String(value)) ? BigInt(value as string) : 0n)
-const plain = (value: any): unknown => value?.stringValue ?? value?.intValue ?? value?.doubleValue ?? value?.boolValue
+/** The value inside OpenTelemetry's typed wrapper. */
+export const plain = (value: any): unknown =>
+  value?.stringValue ?? value?.intValue ?? value?.doubleValue ?? value?.boolValue
+  ?? (value?.arrayValue ? list(value.arrayValue.values).map(plain) : value?.kvlistValue ? Object.fromEntries(list(value.kvlistValue.values).map(v => [v?.key, plain(v?.value)])) : undefined)
 
 export const entriesOf = (attributes: unknown) =>
   list(attributes).filter(a => a?.key && plain(a.value) !== undefined).map(a => [String(a.key), String(plain(a.value))] as const)

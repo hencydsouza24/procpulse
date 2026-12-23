@@ -3,7 +3,7 @@ import type {TraceStep} from '../api/types.ts';
 const TRACE_ID = /"?trace_?id"?\s*[:=]\s*"?([0-9a-f]{32})\b/gi;
 /** The IDs are for the menu, not for reading. */
 export const withoutTraceIds = (line: string) =>
-  line.replace(/,?"trace_id":"[0-9a-f]{32}","span_id":"[0-9a-f]{16}","trace_flags":"\d+"/g, '').replace(/\{,/g, '{').replace(/ \{\}$/, '');
+  line.replace(/,?"trace_id":"[0-9a-f]{32}","span_id":"[0-9a-f]{16}","trace_flags":"\d+"/g, '').replace(/ trace_id=[0-9a-f]{32}$/i, '').replace(/\{,/g, '{').replace(/ \{\}$/, '');
 const MAX_IDS = 50;
 /** The latest distinct trace IDs that loggers with OpenTelemetry add to their lines. */
 export const traceIds = (lines: string[]) =>

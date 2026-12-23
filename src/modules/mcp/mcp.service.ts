@@ -31,7 +31,7 @@ export function createMcp(store: Store, monitor: Monitor, tokens: TokenService, 
       a => monitor.process(a.server, a.id, hours(a.range_hours)))
     tool('recent_events', 'Restarts, exceptions, alerts and control actions, newest first.' + UNTRUSTED, {}, [], () => store.events(100))
     tool('list_issues', 'Exceptions grouped by process, message and stack frame.' + UNTRUSTED, {}, [], () => store.issues())
-    tool('search_logs', 'The last matching log lines, oldest first. Set until to an ISO time to look further back.' + UNTRUSTED, { server: text, id: num, search: text, until: text, limit: num }, [], a => {
+    tool('search_logs', 'The last matching log lines, oldest first. Set until to an ISO time to look further back. Apps that send logs through OpenTelemetry are under the server named OpenTelemetry.' + UNTRUSTED, { server: text, id: num, search: text, until: text, limit: num }, [], a => {
       const until = a.until === undefined ? undefined : Date.parse(a.until)
       if (Number.isNaN(until)) return { error: 'until must be an ISO time, such as 2026-01-31T14:30:00Z' }
       return store.logs({ server: a.server, pid: a.id, search: a.search, until, limit: Math.min(Math.max(a.limit ?? 100, 1), 500) })

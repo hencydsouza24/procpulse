@@ -62,6 +62,20 @@ An app that sets up OpenTelemetry in its own code needs a metric exporter for `/
 - An app can have up to 200 combinations of metric and labels. Further ones are left out, and the page says so.
 - **Labels are stored as sent**, except full addresses, client IPs, user agents and anything named `user.` or `enduser.`. Do not put personal data in the others.
 
+## Logs without PM2
+
+Apps that PM2 runs need nothing: it already delivers what they print. Any other app, such as a container, can send its log lines to `/v1/logs`:
+
+```sh
+OTEL_LOGS_EXPORTER=otlp
+OTEL_EXPORTER_OTLP_LOGS_ENDPOINT=https://procpulse.example.com/v1/logs
+```
+
+- The app needs a logger that OpenTelemetry supports. For Winston, also install `@opentelemetry/winston-transport`. Plain `console.log` is not sent.
+- The lines are on the **Logs** page, with the app listed as a source. Levels of error and above count as errors.
+- Of the extra fields only the stack trace and the trace ID are kept. The message is stored as sent.
+- If PM2 on a connected server runs the same app (same name, or same host and process ID), its lines are ignored here, so nothing is listed twice.
+
 ## What is kept
 
 - Timings of every request, job, query and outgoing call, in blocks of ten minutes, for `PROCPULSE_RETENTION_DAYS`.

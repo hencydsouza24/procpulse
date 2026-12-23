@@ -16,6 +16,8 @@ import { loadAssets } from './modules/http/assets.ts'
 import { createRouter, sendJson } from './modules/http/router.ts'
 import { createKeyController } from './modules/key/key.controller.ts'
 import { createKeyService } from './modules/key/key.service.ts'
+import { createLogService } from './modules/log/log.service.ts'
+import { readLogs } from './modules/log/otlp.ts'
 import { createMcp } from './modules/mcp/mcp.service.ts'
 import { createMetricController } from './modules/metric/metric.controller.ts'
 import { createMetricService } from './modules/metric/metric.service.ts'
@@ -61,7 +63,9 @@ export async function start(opts: Options) {
   const tokens = createTokenService(store)
   const traces = createTraceService(store, { retentionDays: opts.retentionDays, settleMs: opts.traceSettleMs })
   const metrics = createMetricService(store, { retentionDays: opts.retentionDays })
+  const logs = createLogService(store, monitor)
   const receivers = new Map([
+    ['/v1/logs', createReceiver(keys, body => logs.add(readLogs(body)))],
     ['/v1/traces', createReceiver(keys, body => traces.add(readSpans(body)))],
     ['/v1/metrics', createReceiver(keys, body => metrics.add(readPoints(body)))],
   ])
@@ -104,6 +108,7 @@ export async function start(opts: Options) {
     check: createWatchController(checks.checks),
     trace: createTraceController(traces),
     metric: createMetricController(metrics),
+    logs,
     checks, notifier, updates, hasSso: Boolean(oidc),
   }
   const route = createRouter({ open: publicRoutes(controllers), api: apiRoutes(controllers), currentUser: auth.currentUser })

@@ -48,6 +48,8 @@ export const useSettings = (server: string, id: number) => useQuery<Settings>({
 export const useTrends = (range: Range) => useGet<TrendData>('trends', '/trends', {...range}, {refetchInterval: SLOW, placeholderData: keepPreviousData});
 export const useEvents = () => useGet<MonitorEvent[]>('events', '/events');
 export const useLogs = (query: LogQuery) => useGet<LogLine[]>('logs', '/logs', query, {refetchInterval: query.until ? false : LIVE, placeholderData: keepPreviousData});
+/** Apps that send their logs through OpenTelemetry. */
+export const useLogApps = () => useGet<{id: number; name: string}[]>('log-apps', '/log-apps', undefined, {refetchInterval: SLOW});
 export const useIssues = () => useGet<Issue[]>('issues', '/issues');
 export const useProfiles = () => useGet<Profile[]>('profiles', '/profiles');
 
