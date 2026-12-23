@@ -5,7 +5,7 @@ import {HStack, VStack} from '@astryxdesign/core/Stack';
 import {Text} from '@astryxdesign/core/Text';
 import type {FlameProfile, Frame, Origin} from '@/lib/profile.ts';
 
-const ROW = 22;
+const ROW = 24;
 /** Narrower than this share of the chart, a box cannot be seen or clicked. */
 const MIN_SHARE = 0.002;
 export const ORIGINS: Record<Origin, {label: string; color: string}> = {
@@ -75,7 +75,7 @@ export default function FlameChart({profile, format}: {profile: FlameProfile; fo
                     open();
                   }}>
                   <rect width="100%" height={ROW} fill={frame === profile.root ? 'var(--color-border)' : ORIGINS[frame.origin].color} fillOpacity={frame === hovered ? 0.7 : 0.4} stroke="var(--color-background-card)" />
-                  {share > 0.03 && <text x={6} y={ROW / 2} dominantBaseline="central" fontSize={12} fill="var(--color-text-primary)">{nameOf(frame)}</text>}
+                  {share > 0.03 && <text x={6} y={ROW / 2} dominantBaseline="central" fontSize="var(--text-supporting-size)" fill="var(--color-text-primary)">{nameOf(frame)}</text>}
                 </g>
               </svg>
             );

@@ -48,7 +48,7 @@ export default function Overview() {
                 endContent={isAdmin && <Button label="Add a server" size="sm" variant="secondary" href="/servers" />} />
             )}
             {servers.length === 1 ? (
-              <ServerCard server={servers[0]} columns={isNarrow ? 2 : 5} />
+              <ServerCard server={servers[0]} columns={isNarrow ? 2 : 3} />
             ) : (
               <Grid columns={{minWidth: 320}} gap={3}>
                 {servers.map(server => <ServerCard key={server.name} server={server} columns={2} />)}

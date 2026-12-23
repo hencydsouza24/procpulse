@@ -45,6 +45,7 @@ function Detail({server, id}: {server: string; id: number}) {
         <Heading level={1}>{p.name}</Heading>
         <Text color="secondary">{state} on {server}</Text>
       </HStack>
+      {isAdmin && online && <Controls server={server} process={p} hasHelper={hasHelper} />}
       <MetadataList columns={isNarrow ? 'single' : 3}>
         <MetadataListItem label="Uptime">{uptime(p)}</MetadataListItem>
         <MetadataListItem label="Restarts">{p.restarts}</MetadataListItem>
@@ -56,7 +57,6 @@ function Detail({server, id}: {server: string; id: number}) {
         {p.version && <MetadataListItem label="Version">{versionLabel(p.version)}</MetadataListItem>}
         <MetadataListItem label="App"><Link href={appHref(p.name)}>All instances</Link></MetadataListItem>
       </MetadataList>
-      {isAdmin && online && <Controls server={server} process={p} hasHelper={hasHelper} />}
       <TabList value={tab} onChange={value => void setTab(value as (typeof TABS)[number])} hasDivider>
         <Tab value="charts" label="Charts" />
         <Tab value="logs" label="Logs" />
