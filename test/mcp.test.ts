@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
-import { connected } from './helpers.ts'
+import { connected, eventually } from './helpers.ts'
 
 test('tokens gate MCP; viewers read, only admin tokens control; controls are recorded', { timeout: 30_000 }, async t => {
   const app = await connected(t)
@@ -34,5 +34,10 @@ test('tokens gate MCP; viewers read, only admin tokens control; controls are rec
   assert.equal((await asViewer('control_process', target)).ok, false)
   assert.equal(app.agent.received.filter(m => m.payload?.method_name === 'restart').length, 0)
   assert.equal((await asAdmin('control_process', target)).ok, true)
+  const start = Date.now()
+  for (const at of [1000, 3000]) app.agent.send({ channel: 'logs', payload: { at: start + at, process: { name: 'api', pm_id: 0 }, log_type: 'out', data: 'line ' + at } })
+  await eventually(() => asViewer('search_logs', { search: 'line' }), l => l.length === 2)
+  assert.deepEqual((await asViewer('search_logs', { search: 'line', until: new Date(start + 2000).toISOString() })).map((l: any) => l.line), ['line 1000'])
+  assert.match((await asViewer('search_logs', { until: 'last week' })).error, /ISO/)
   assert.ok((await asViewer('recent_events')).some((e: any) => e.message === 'restart by token admin-bot: done'))
 })

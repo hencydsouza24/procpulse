@@ -4,7 +4,7 @@
 
 **Blocked by:** 05
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Charts per process and server
-- [ ] Data survives restart
+- [x] Charts per process and server
+- [x] Data survives restart

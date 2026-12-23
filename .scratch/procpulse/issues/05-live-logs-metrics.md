@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Logs stream per process
-- [ ] Server metrics shown
+- [x] Logs stream per process
+- [x] Server metrics shown

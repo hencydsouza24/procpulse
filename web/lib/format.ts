@@ -17,6 +17,8 @@ export function duration(seconds?: number) {
 export const uptime = (p: Process) => (p.status === 'online' ? duration((Date.now() - p.startedAt) / 1000) : '-');
 export const clock = (at: number) => new Date(at).toLocaleTimeString();
 export const dateTime = (at: number) => new Date(at).toLocaleString();
+/** What a date and time field shows: local time, no zone. */
+export const localIso = (at: number) => new Date(at - new Date(at).getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
 export const processHref = (server: string, id: number) => `/process/${encodeURIComponent(server)}/${id}`;
 export const targetLabel = (t: Target) => `${t.name} #${t.id} (${t.server})`;
 

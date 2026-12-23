@@ -4,7 +4,7 @@
 
 **Blocked by:** 03
 
-**Status:** in progress
+**Status:** done
 
-- [ ] Listed per process
-- [ ] Admin only, reply shown, logged
+- [x] Listed per process
+- [x] Admin only, reply shown, logged

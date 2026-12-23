@@ -4,8 +4,8 @@
 
 **Blocked by:** 07
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Process down, server offline, restart loop, CPU/memory
-- [ ] Recovery message and cooldown
-- [ ] Events timeline
+- [x] Process down, server offline, restart loop, CPU/memory
+- [x] Recovery message and cooldown
+- [x] Events timeline

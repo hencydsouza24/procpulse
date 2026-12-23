@@ -4,7 +4,7 @@
 
 **Blocked by:** 07
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Search by app, server, text, time
-- [ ] Data older than 30 days deleted
+- [x] Search by app, server, text, time
+- [x] Data older than 30 days deleted

@@ -6,7 +6,7 @@
 
 **Status:** done
 
-- [ ] Only start, stop, delete accepted
-- [ ] Confirmation for stop and delete
-- [ ] Helper cannot stop or delete itself
-- [ ] Actions logged
+- [x] Only start, stop, delete accepted
+- [x] Confirmation for stop and delete
+- [x] Helper cannot stop or delete itself
+- [x] Actions logged

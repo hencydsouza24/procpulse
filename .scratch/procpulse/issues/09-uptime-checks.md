@@ -4,7 +4,7 @@
 
 **Blocked by:** 08
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Configure checks
-- [ ] Failures alert and recover
+- [x] Configure checks
+- [x] Failures alert and recover

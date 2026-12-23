@@ -6,7 +6,7 @@
 
 **Status:** done
 
-- [ ] Official SDK
-- [ ] API tokens with viewer or admin role
-- [ ] Control tools refused for viewer tokens
-- [ ] Controls logged with the token name
+- [x] Official SDK
+- [x] API tokens with viewer or admin role
+- [x] Control tools refused for viewer tokens
+- [x] Controls logged with the token name

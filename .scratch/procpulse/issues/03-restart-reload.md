@@ -6,7 +6,7 @@
 
 **Status:** done
 
-- [ ] Works on a real agent
-- [ ] Viewer refused
-- [ ] Action logged with user and time
-- [ ] Result shown
+- [x] Works on a real agent
+- [x] Viewer refused
+- [x] Action logged with user and time
+- [x] Result shown

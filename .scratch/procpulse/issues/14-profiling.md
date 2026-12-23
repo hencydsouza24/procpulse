@@ -4,7 +4,7 @@
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Trigger from UI
-- [ ] Download profile
+- [x] Trigger from UI
+- [x] Download profile

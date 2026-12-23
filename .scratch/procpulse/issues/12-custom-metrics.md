@@ -4,7 +4,7 @@
 
 **Blocked by:** 08
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] @pm2/io metrics charted
-- [ ] Alertable
+- [x] @pm2/io metrics charted
+- [x] Alertable

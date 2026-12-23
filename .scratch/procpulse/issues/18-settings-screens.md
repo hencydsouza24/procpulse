@@ -6,9 +6,9 @@
 
 **Status:** done
 
-- [ ] Side menu, collapsing to a burger menu on narrow screens
-- [ ] Server keys: create, revoke, with the connect command (secret shown once)
-- [ ] API tokens for agents: create, revoke (secret shown once)
-- [ ] Users: add, change password, change role, delete
-- [ ] Screens for alert rules and uptime checks
-- [ ] Viewers cannot create or revoke anything
+- [x] Side menu, collapsing to a burger menu on narrow screens
+- [x] Server keys: create, revoke, with the connect command (secret shown once)
+- [x] API tokens for agents: create, revoke (secret shown once)
+- [x] Users: add, change password, change role, delete
+- [x] Screens for alert rules and uptime checks
+- [x] Viewers cannot create or revoke anything
