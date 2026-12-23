@@ -1,0 +1,305 @@
+{
+ "status": {
+  "payload": {
+   "data": {
+    "process": [
+     {
+      "pid": 74401,
+      "name": "probe-app",
+      "interpreter": "/home/app/.nvm/versions/node/v24.22.3/bin/node",
+      "args": [],
+      "path": "/srv/app/app.cjs",
+      "restart_time": 0,
+      "created_at": 1798005547991,
+      "exec_mode": "fork_mode",
+      "pm_uptime": 1798005547991,
+      "status": "online",
+      "pm_id": 0,
+      "unique_id": "db08e30c-b5d6-4b79-aebb-af037ed6b60a",
+      "cpu": 7,
+      "memory": 65110016,
+      "versioning": null,
+      "node_env": null,
+      "axm_actions": [
+       {
+        "action_name": "km:heapdump",
+        "action_type": "internal",
+        "arity": 2
+       },
+       {
+        "action_name": "km:cpu:profiling:start",
+        "action_type": "internal",
+        "arity": 2
+       },
+       {
+        "action_name": "km:cpu:profiling:stop",
+        "action_type": "internal",
+        "arity": 1
+       },
+       {
+        "action_name": "km:heap:sampling:start",
+        "action_type": "internal",
+        "arity": 2
+       },
+       {
+        "action_name": "km:heap:sampling:stop",
+        "action_type": "internal",
+        "arity": 1
+       }
+      ],
+      "axm_monitor": {
+       "Heap Size": {
+        "historic": true,
+        "unit": "MiB",
+        "type": "internal/v8/heap/total",
+        "value": "11.09"
+       },
+       "Heap Usage": {
+        "historic": true,
+        "unit": "%",
+        "type": "internal/v8/heap/usage",
+        "value": 55.08
+       },
+       "Used Heap Size": {
+        "historic": true,
+        "unit": "MiB",
+        "type": "internal/v8/heap/used",
+        "value": "6.11"
+       }
+      },
+      "axm_options": {},
+      "axm_dynamic": {}
+     }
+    ],
+    "server": {
+     "username": "app",
+     "hostname": "web-1.local",
+     "uptime": 493047,
+     "platform": "darwin",
+     "pm2_version": "7.1.4",
+     "pm2_agent_version": "7.1.4",
+     "node_version": "v24.22.3",
+     "unique_id": "bd0fbc1f-a70d-4efb-9983-d1616014d952",
+     "loadavg": [
+      11.5693359375,
+      19.11328125,
+      20.0693359375
+     ],
+     "total_mem": 17179869184,
+     "type": "Darwin"
+    }
+   },
+   "server_name": "web-1",
+   "internal_ip": "10.0.0.2"
+  },
+  "channel": "status"
+ },
+ "patches": [
+  {
+   "payload": [
+    {
+     "op": "replace",
+     "path": "/data/server/uptime",
+     "value": 493048
+    },
+    {
+     "op": "replace",
+     "path": "/data/process/0/axm_monitor/Used Heap Size/value",
+     "value": "6.18"
+    },
+    {
+     "op": "replace",
+     "path": "/data/process/0/axm_monitor/Heap Usage/value",
+     "value": 55.7
+    },
+    {
+     "op": "add",
+     "path": "/data/process/0/axm_monitor/Active requests",
+     "value": {
+      "historic": true,
+      "type": "internal/libuv/requests",
+      "value": 0
+     }
+    },
+    {
+     "op": "add",
+     "path": "/data/process/0/axm_monitor/Active handles",
+     "value": {
+      "historic": true,
+      "type": "internal/libuv/handles",
+      "value": 2
+     }
+    },
+    {
+     "op": "add",
+     "path": "/data/process/0/axm_monitor/Event Loop Latency",
+     "value": {
+      "historic": true,
+      "unit": "ms",
+      "type": "internal/libuv/latency/p50",
+      "value": "0.12"
+     }
+    },
+    {
+     "op": "add",
+     "path": "/data/process/0/axm_monitor/Event Loop Latency p95",
+     "value": {
+      "historic": true,
+      "unit": "ms",
+      "type": "internal/libuv/latency/p95",
+      "value": "0.12"
+     }
+    },
+    {
+     "op": "replace",
+     "path": "/data/process/0/memory",
+     "value": 59015168
+    },
+    {
+     "op": "replace",
+     "path": "/data/process/0/cpu",
+     "value": 1
+    }
+   ],
+   "channel": "status:patch"
+  },
+  {
+   "payload": [
+    {
+     "op": "replace",
+     "path": "/data/server/loadavg/2",
+     "value": 19.96923828125
+    },
+    {
+     "op": "replace",
+     "path": "/data/server/loadavg/1",
+     "value": 18.845703125
+    },
+    {
+     "op": "replace",
+     "path": "/data/server/loadavg/0",
+     "value": 10.8828125
+    },
+    {
+     "op": "replace",
+     "path": "/data/server/uptime",
+     "value": 493049
+    },
+    {
+     "op": "replace",
+     "path": "/data/process/0/axm_monitor/Event Loop Latency p95/value",
+     "value": "0.67"
+    },
+    {
+     "op": "replace",
+     "path": "/data/process/0/axm_monitor/Event Loop Latency/value",
+     "value": "0.39"
+    },
+    {
+     "op": "replace",
+     "path": "/data/process/0/axm_monitor/Active handles/value",
+     "value": 3
+    },
+    {
+     "op": "replace",
+     "path": "/data/process/0/axm_monitor/Used Heap Size/value",
+     "value": "6.22"
+    },
+    {
+     "op": "replace",
+     "path": "/data/process/0/axm_monitor/Heap Usage/value",
+     "value": 56.03
+    },
+    {
+     "op": "replace",
+     "path": "/data/process/0/memory",
+     "value": 59113472
+    },
+    {
+     "op": "replace",
+     "path": "/data/process/0/cpu",
+     "value": 0
+    }
+   ],
+   "channel": "status:patch"
+  },
+  {
+   "payload": [
+    {
+     "op": "replace",
+     "path": "/data/server/uptime",
+     "value": 493050
+    },
+    {
+     "op": "replace",
+     "path": "/data/process/0/axm_monitor/Event Loop Latency/value",
+     "value": "0.12"
+    },
+    {
+     "op": "replace",
+     "path": "/data/process/0/axm_monitor/Active handles/value",
+     "value": 2
+    },
+    {
+     "op": "replace",
+     "path": "/data/process/0/axm_monitor/Used Heap Size/value",
+     "value": "6.26"
+    },
+    {
+     "op": "replace",
+     "path": "/data/process/0/axm_monitor/Heap Usage/value",
+     "value": 56.41
+    },
+    {
+     "op": "replace",
+     "path": "/data/process/0/memory",
+     "value": 59129856
+    }
+   ],
+   "channel": "status:patch"
+  }
+ ],
+ "exception": {
+  "payload": {
+   "at": 1798005563079,
+   "data": {
+    "message": "probe boom",
+    "stack": "Error: probe boom\n    at Timeout._onTimeout (/srv/app/app.cjs:1:70)\n    at listOnTimeout (node:internal/timers:685:17)\n    at process.processTimers (node:internal/timers:618:7)",
+    "name": "Error",
+    "context": "setInterval(()=>console.log('tick café'),1000);setTimeout(()=>{throw new Error('probe boom')},15000);",
+    "callsite": "/srv/app/app.cjs:1",
+    "last_logs": [
+     "tick café\n",
+     "tick café\n",
+     "tick café\n",
+     "tick café\n",
+     "tick café\n",
+     "tick café\n",
+     "tick café\n",
+     "Error: probe boom\n    at Timeout._onTimeout (/srv/app/app.cjs:1:70)\n    at listOnTimeout (node:internal/timers:685:17)\n    at process.processTimers (node:internal/timers:618:7)\n"
+    ]
+   },
+   "process": {
+    "pm_id": 0,
+    "name": "probe-app",
+    "rev": null,
+    "server": "web-1"
+   }
+  },
+  "channel": "process:exception"
+ },
+ "event": {
+  "payload": {
+   "event": "exit",
+   "manually": false,
+   "process": {
+    "pm_id": 0,
+    "name": "probe-app",
+    "rev": null,
+    "server": "web-1"
+   },
+   "at": 1798005563088
+  },
+  "channel": "process:event"
+ }
+}
