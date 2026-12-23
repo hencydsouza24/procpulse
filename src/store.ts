@@ -26,6 +26,8 @@ export function openStore(path: string, { retentionDays = 30, maxLogs = 1_000_00
     CREATE TABLE IF NOT EXISTS process_minutes (at INTEGER, server TEXT, pid INTEGER, name TEXT, cpu REAL, memory REAL, online INTEGER, n INTEGER, PRIMARY KEY (at, server, pid, name)) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS host_minutes (at INTEGER, server TEXT, cpu REAL, memory REAL, disk REAL, n INTEGER, PRIMARY KEY (at, server)) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS log_minutes (at INTEGER, stream TEXT, n INTEGER, PRIMARY KEY (at, stream)) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS check_samples (check_id INTEGER, at INTEGER, ok INTEGER, latency REAL);
+    CREATE INDEX IF NOT EXISTS check_samples_key ON check_samples (check_id, at);
     CREATE TABLE IF NOT EXISTS profiles (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, server TEXT, process TEXT, type TEXT, data TEXT);
   `)
 
@@ -57,7 +59,7 @@ export function openStore(path: string, { retentionDays = 30, maxLogs = 1_000_00
 
   const prune = () => {
     const cutoff = Date.now() - retentionDays * DAY
-    for (const table of ['samples', 'events', 'logs', 'profiles', 'process_minutes', 'host_minutes', 'log_minutes']) db.prepare(`DELETE FROM ${table} WHERE at < ?`).run(cutoff)
+    for (const table of ['samples', 'events', 'logs', 'profiles', 'process_minutes', 'host_minutes', 'log_minutes', 'check_samples']) db.prepare(`DELETE FROM ${table} WHERE at < ?`).run(cutoff)
     db.prepare('DELETE FROM logs WHERE id <= (SELECT MAX(id) FROM logs) - ?').run(maxLogs)
   }
   prune()

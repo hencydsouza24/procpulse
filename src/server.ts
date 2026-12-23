@@ -9,6 +9,7 @@ import { createMonitor, type Result } from './monitor.ts'
 import { createOidc, type OidcOptions } from './oidc.ts'
 import { createAlerts, type SmtpOptions } from './alerts.ts'
 import { createMcp } from './mcp.ts'
+import { RANGES } from './api.ts'
 import { createAdmin } from './admin.ts'
 
 export type Options = {
@@ -38,7 +39,6 @@ const same = (a: unknown, b: string) => timingSafeEqual(hash(a), hash(b))
 const SESSION_MS = 7 * 24 * 60 * 60 * 1000
 const LOCK_MS = 15 * 60 * 1000
 const MAX_FAILURES = 5
-const RANGES: Record<string, number> = { '1h': 3_600_000, '24h': 86_400_000, '7d': 7 * 86_400_000, '30d': 30 * 86_400_000 }
 
 function readJson(req: IncomingMessage): Promise<any> {
   return new Promise(resolve => {

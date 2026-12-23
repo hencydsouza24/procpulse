@@ -1,7 +1,8 @@
 // Alert rules, uptime checks and notifications.
 import { connect } from 'node:net'
+import { connect as connectTls } from 'node:tls'
 import { createTransport } from 'nodemailer'
-import type { ApiHandler } from './api.ts'
+import { RANGES, type ApiHandler } from './api.ts'
 import type { Monitor } from './monitor.ts'
 import type { Store } from './store.ts'
 
@@ -10,7 +11,11 @@ export type SmtpOptions = { url: string; from: string }
 type Channel = { webhook: string; email: string; headers: string }
 /** servers and processes are JSON lists of names; an empty list means all. */
 type Rule = Channel & { id: number; name: string; type: string; operator: string; threshold: number; cooldown: number; metric: string | null; servers: string; processes: string; action: string }
-type Check = Channel & { id: number; name: string; kind: 'http' | 'tcp'; target: string; interval: number; timeout: number }
+type Check = Channel & { id: number; name: string; kind: 'http' | 'tcp'; target: string; interval: number; timeout: number
+  /** 0 or empty turns each of these off; status 0 accepts anything below 400. */
+  status: number; body: string; retries: number; maxLatency: number; sslDays: number; paused: number
+}
+type Probe = { ok: boolean; detail: string }
 type Subject = { server: string; process: string; processId: number }
 
 const TICK_MS = 250
@@ -27,16 +32,48 @@ const COMPARE: Record<string, { says: string; test: (value: number, threshold: n
 
 const isWebUrl = (value: unknown) => /^https?:\/\/./.test(String(value)) && URL.canParse(String(value))
 
-async function probe({ kind, target, timeout }: Check) {
+const DAY_MS = 24 * 60 * 60 * 1000
+const SSL_EVERY_MS = 60 * 60 * 1000
+const MAX_BODY = 1024 * 1024
+
+async function contains(response: Response, wanted: string) {
+  const decoder = new TextDecoder()
+  let text = ''
+  for await (const chunk of response.body ?? []) {
+    text += decoder.decode(chunk, { stream: true })
+    if (text.includes(wanted)) return true
+    if (text.length > MAX_BODY) return false
+  }
+  return false
+}
+
+/** When the certificate of an https address ends. Works for certificates that are not trusted too. */
+function certificateExpiry(target: string) {
+  const { hostname, port } = new URL(target)
+  return new Promise<number | undefined>(resolve => {
+    const socket = connectTls({ host: hostname, port: Number(port) || 443, servername: /^[\d.]+$|:/.test(hostname) ? undefined : hostname, rejectUnauthorized: false })
+    const done = (at?: number) => { socket.destroy(); resolve(at) }
+    socket.setTimeout(10_000, () => done())
+    socket.once('secureConnect', () => done(Date.parse(socket.getPeerCertificate().valid_to) || undefined))
+    socket.once('error', () => done())
+  })
+}
+
+async function probe({ kind, target, timeout, status, body }: Check): Promise<Probe> {
   if (kind === 'http') {
     const response = await fetch(target, { redirect: 'manual', signal: AbortSignal.timeout(timeout * 1000) })
-    await response.body?.cancel()
-    return response.status < 400
+    if (status ? response.status !== status : response.status >= 400) {
+      await response.body?.cancel()
+      return { ok: false, detail: `HTTP ${response.status}` }
+    }
+    if (body && !(await contains(response, body))) return { ok: false, detail: 'expected text not found' }
+    await response.body?.cancel().catch(() => {})
+    return { ok: true, detail: `HTTP ${response.status}` }
   }
   const { hostname, port } = new URL('tcp://' + target)
-  return new Promise<boolean>(resolve => {
+  return new Promise(resolve => {
     const socket = connect({ host: hostname, port: Number(port) })
-    const done = (ok: boolean) => { socket.destroy(); resolve(ok) }
+    const done = (ok: boolean) => { socket.destroy(); resolve({ ok, detail: ok ? 'connected' : 'no connection' }) }
     socket.setTimeout(timeout * 1000, () => done(false))
     socket.once('connect', () => done(true))
     socket.once('error', () => done(false))
@@ -61,6 +98,9 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor, smtp?: S
     addColumn(table, 'email', "TEXT DEFAULT ''")
     addColumn(table, 'headers', "TEXT DEFAULT '{}'")
   }
+  for (const name of ['status', 'retries', 'maxLatency', 'sslDays', 'paused']) addColumn('uptime_checks', name, 'REAL DEFAULT 0')
+  addColumn('uptime_checks', 'body', "TEXT DEFAULT ''")
+  const addCheckSample = db.prepare('INSERT INTO check_samples VALUES (?, ?, ?, ?)')
   // Only exceptions that arrive from now on alert.
   let lastEvent = (db.prepare('SELECT MAX(rowid) AS id FROM events').get() as { id: number | null }).id ?? 0
   const newExceptions = db.prepare("SELECT rowid, server, process, pid AS processId, message FROM events WHERE type = 'exception' AND rowid > ? ORDER BY rowid")
@@ -69,6 +109,9 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor, smtp?: S
   const restarts = new Map<string, { at: number; count: number }[]>()
   const checked = new Map<number, number>()
   const probing = new Set<number>()
+  const last = new Map<number, Probe & { at: number; latency: number }>()
+  const failures = new Map<number, number>()
+  const certificates = new Map<number, { checkedAt: number; expires?: number }>()
   let closed = false
 
   const notify = (to: Channel, text: string, subject: Subject) => {
@@ -161,15 +204,37 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor, smtp?: S
     }
   }
 
+  const runCheck = async (check: Check) => {
+    const started = performance.now()
+    const { ok, detail } = await probe(check).catch(() => ({ ok: false, detail: 'no answer' }))
+    const latency = Math.round(performance.now() - started)
+    const secure = check.kind === 'http' && check.target.startsWith('https:')
+    if (secure && Date.now() - (certificates.get(check.id)?.checkedAt ?? 0) > SSL_EVERY_MS) {
+      certificates.set(check.id, { checkedAt: Date.now(), expires: await certificateExpiry(check.target) })
+    }
+    // The check may have been deleted or paused while it ran.
+    if (closed || !db.prepare('SELECT 1 FROM uptime_checks WHERE id = ? AND NOT paused').get(check.id)) return
+    const at = Date.now()
+    last.set(check.id, { at, ok, detail, latency })
+    addCheckSample.run(check.id, at, Number(ok), latency)
+    const failed = ok ? 0 : (failures.get(check.id) ?? 0) + 1
+    failures.set(check.id, failed)
+    const subject = { server: 'uptime', process: check.name, processId: -1 }
+    if (ok || failed > check.retries) report(`check ${check.id}`, !ok, check, `${check.name} is not answering`, subject)
+    if (check.maxLatency && ok) report(`check ${check.id} latency`, latency > check.maxLatency, check, `${check.name} took longer than ${check.maxLatency} ms`, subject)
+    const expires = certificates.get(check.id)?.expires
+    if (check.sslDays && expires) {
+      const days = Math.floor((expires - at) / DAY_MS)
+      report(`check ${check.id} certificate`, days <= check.sslDays, check, `${check.name}: certificate ${days < 0 ? 'has expired' : `expires in ${days} days`}`, subject)
+    }
+  }
+
   const runChecks = () => {
-    for (const check of db.prepare('SELECT * FROM uptime_checks').all() as Check[]) {
+    for (const check of db.prepare('SELECT * FROM uptime_checks WHERE NOT paused').all() as Check[]) {
       if (probing.has(check.id) || Date.now() - (checked.get(check.id) ?? 0) < check.interval * 1000) continue
       probing.add(check.id)
       checked.set(check.id, Date.now())
-      probe(check).catch(() => false).then(ok => {
-        probing.delete(check.id)
-        if (!closed) report(`check ${check.id}`, !ok, check, `${check.name} is not answering`, { server: 'uptime', process: check.name, processId: -1 })
-      })
+      void runCheck(check).finally(() => probing.delete(check.id))
     }
   }
 
@@ -177,7 +242,7 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor, smtp?: S
 
   const tables = {
     alerts: { table: 'alert_rules', columns: ['name', 'type', 'threshold', 'cooldown', 'webhook', 'metric', 'operator', 'servers', 'processes', 'action', 'email', 'headers'] },
-    checks: { table: 'uptime_checks', columns: ['name', 'kind', 'target', 'interval', 'timeout', 'webhook', 'email', 'headers'] },
+    checks: { table: 'uptime_checks', columns: ['name', 'kind', 'target', 'interval', 'timeout', 'webhook', 'email', 'headers', 'status', 'body', 'retries', 'maxLatency', 'sslDays', 'paused'] },
   }
 
   const invalid = (kind: string, v: any) => {
@@ -200,23 +265,45 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor, smtp?: S
     }
     const target = v.kind === 'http' ? isWebUrl(v.target) : v.kind === 'tcp' && /^[^\s/]+:\d{1,5}$/.test(v.target) && URL.canParse('tcp://' + v.target)
     if (!target) return 'give an http(s) address, or host:port for TCP'
+    if (![v.status, v.retries, v.maxLatency, v.sslDays].every(n => atLeast(n, 0))) return 'status, retries, latency and certificate days must be numbers, 0 or more'
     if (!atLeast(v.interval, 0.2) || !atLeast(v.timeout, 0.1)) return 'interval and timeout are in seconds'
   }
 
   const names = (value: unknown) => JSON.stringify(Array.isArray(value) ? value.slice(0, 100).map(String) : [])
 
-  const api: ApiHandler = ({ method, path, body }) => {
+  const api: ApiHandler = ({ method, path, url, body }) => {
     if (method === 'GET' && path === '/api/channels') return [200, { email: Boolean(mailer) }]
+    if (method === 'GET' && path === '/api/check') {
+      const id = Number(url.searchParams.get('id'))
+      const range = RANGES[url.searchParams.get('range') ?? '24h'] ?? RANGES['24h']
+      // MIN(ok): a point covering several checks is bad when any of them failed.
+      const points = db.prepare(`SELECT MAX(at) AS at, ROUND(AVG(latency)) AS latency, MIN(ok) AS ok FROM check_samples
+        WHERE check_id = ? AND at >= ? GROUP BY at / CAST(? AS INTEGER) ORDER BY 1`).all(id, Date.now() - range, Math.max(1, Math.floor(range / 360)))
+      return [200, { points }]
+    }
+    if (method === 'POST' && path === '/api/checks/pause') {
+      const id = Number(body?.id)
+      db.prepare('UPDATE uptime_checks SET paused = ? WHERE id = ?').run(Number(Boolean(body?.paused)), id)
+      failures.delete(id)
+      return [200, {}]
+    }
     const kind = /^\/api\/(alerts|checks)$/.exec(path)?.[1] as keyof typeof tables | undefined
     if (!kind) return
     const { table, columns } = tables[kind]
     // Webhook addresses and headers are secrets, so they are never sent back.
     if (method === 'GET') {
       const rows = db.prepare(`SELECT id, webhook != '' AS hasWebhook, ${columns.filter(c => c !== 'webhook' && c !== 'headers')} FROM ${table} ORDER BY id`).all() as any[]
-      return [200, rows.map(r => ({ ...r, hasWebhook: Boolean(r.hasWebhook), ...(kind === 'alerts' && { servers: JSON.parse(r.servers), processes: JSON.parse(r.processes) }) }))]
+      return [200, rows.map(r => ({
+        ...r, hasWebhook: Boolean(r.hasWebhook),
+        ...(kind === 'alerts' ? { servers: JSON.parse(r.servers), processes: JSON.parse(r.processes) } : {
+          paused: Boolean(r.paused), last: last.get(r.id), sslExpires: certificates.get(r.id)?.expires,
+          uptime: (db.prepare('SELECT AVG(ok) AS uptime FROM check_samples WHERE check_id = ? AND at >= ?').get(r.id, Date.now() - DAY_MS) as any).uptime,
+        }),
+      }))]
     }
     if (method === 'POST') {
-      const v = { threshold: 0, cooldown: 300, interval: 60, timeout: 10, operator: 'above', ...body }
+      const v = { threshold: 0, cooldown: 300, interval: 60, timeout: 10, operator: 'above', status: 0, retries: 0, maxLatency: 0, sslDays: 0, ...body, paused: 0 }
+      v.body = String(v.body ?? '').slice(0, 500)
       for (const field of ['webhook', 'email', 'action']) v[field] = String(v[field] ?? '').trim()
       v.servers = names(v.servers)
       v.processes = names(v.processes)
@@ -232,6 +319,10 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor, smtp?: S
     }
     if (method === 'DELETE') {
       db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(Number(body?.id))
+      if (kind === 'checks') {
+        db.prepare('DELETE FROM check_samples WHERE check_id = ?').run(Number(body?.id))
+        for (const map of [last, failures, certificates, checked]) map.delete(Number(body?.id))
+      }
       const prefix = `${kind === 'alerts' ? 'rule' : 'check'} ${Number(body?.id)}`
       for (const key of state.keys()) if (key === prefix || key.startsWith(prefix + ' ')) state.delete(key)
       return [200, {}]
