@@ -39,7 +39,10 @@ export function createMcp(store: Store, monitor: Monitor, tokens: TokenService, 
       { service: text, range_hours: num }, [], a => traces.operations(hours(a.range_hours), a.service).operations.slice(0, 100))
     tool('list_traces', 'Recorded requests: slow ones, failed ones and a small sample. name is an endpoint from slow_operations.' + UNTRUSTED,
       { service: text, name: text, show: { type: 'string', enum: ['newest', 'slowest', 'failed'] }, range_hours: num }, [], a => traces.list(hours(a.range_hours), a))
-    tool('get_trace', 'One recorded request with every step it took, times in ms.' + UNTRUSTED, { id: text }, ['id'], a => traces.read(a.id))
+    tool('get_trace', 'One recorded request with every step it took, times in ms, and its log lines.' + UNTRUSTED, { id: text }, ['id'], a => {
+      const trace = traces.read(a.id)
+      return trace && { ...trace, logs: store.logs({ search: trace.id }) }
+    })
     tool('control_process', 'Restart, reload, reset, start, stop or delete a process. Needs an admin token.',
       { server: text, id: num, action: { type: 'string', enum: ['restart', 'reload', 'reset', 'start', 'stop', 'delete'] } }, ['server', 'id', 'action'],
       async a => {

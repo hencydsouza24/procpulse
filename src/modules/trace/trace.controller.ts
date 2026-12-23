@@ -49,10 +49,10 @@ export const createTraceController = (traces: TraceService, keys: KeyService) =>
     }
   },
   operations: ({ span, text }: Context): Reply => [200, traces.operations(span(), text('service'))],
-  list: ({ span, text }: Context): Reply => [200, traces.list(span(), { service: text('service'), name: text('name'), show: text('show') })],
+  list: ({ span, text }: Context): Reply => [200, traces.list(span(), { service: text('service'), name: text('name'), show: text('show'), ids: text('ids')?.split(',') })],
   read({ text }: Context): Reply {
     const trace = traces.read(text('id') ?? '')
-    if (!trace) throw new ApiError(404, 'no such request, or it is older than a week')
+    if (!trace) throw new ApiError(404, 'this request was not kept, or is older than a week')
     return [200, trace]
   },
 })

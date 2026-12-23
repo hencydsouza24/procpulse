@@ -112,9 +112,10 @@ export function createTraceService({ db }: Store, { retentionDays = 30, settleMs
       })
       return { services: [...new Set(rows.map(r => r.service as string))], operations }
     },
-    list({ from, to }: TimeSpan, { service, name, show }: { service?: string; name?: string; show?: string }) {
-      const where = ['at BETWEEN ? AND ?']
-      const args: (string | number)[] = [from, to]
+    /** With `ids`, whichever of those were kept, from any time. */
+    list({ from, to }: TimeSpan, { service, name, show, ids }: { service?: string; name?: string; show?: string; ids?: string[] }) {
+      const where = [ids ? 'id IN (SELECT value FROM json_each(?))' : 'at BETWEEN ? AND ?']
+      const args: (string | number)[] = ids ? [JSON.stringify(ids)] : [from, to]
       if (service) { where.push('service = ?'); args.push(service) }
       if (name) { where.push('name = ?'); args.push(name) }
       if (show === 'failed') where.push('failed = 1')

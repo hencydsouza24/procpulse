@@ -28,6 +28,15 @@ Add an exporter for `/v1/traces` in its setup code. **If it also sends to anothe
 https://<public key>:<secret key>@procpulse.example.com/v1/traces
 ```
 
+## Logs and requests
+
+OpenTelemetry adds the trace ID to lines written with Winston, Pino or Bunyan. PM2 then delivers those lines as usual, and Procpulse connects the two:
+
+- A request lists its log lines.
+- **Logs** offers **Requests in these lines** for the ones that were kept.
+
+This needs a logger that prints its extra fields. Lines from plain `console.log` have no ID.
+
 ## What is kept
 
 - Timings of every request, job, query and outgoing call, in blocks of ten minutes, for `PROCPULSE_RETENTION_DAYS`.

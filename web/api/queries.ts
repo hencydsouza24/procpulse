@@ -62,6 +62,8 @@ export const useOperations = (range: Range, service?: string) =>
   useGet<{services: string[]; operations: Operation[]}>('operations', '/operations', {...range, service}, {refetchInterval: SLOW, placeholderData: keepPreviousData});
 export const useTraces = (range: Range, filter: {service?: string; name?: string; show?: string}) =>
   useGet<TraceSummary[]>('traces', '/traces', {...range, ...filter}, {refetchInterval: SLOW, placeholderData: keepPreviousData});
+/** Which of these IDs, read from log lines, are requests that were kept. */
+export const useKeptTraces = (ids: string[]) => useGet<TraceSummary[]>('kept-traces', '/traces', {ids: ids.join(',')}, {enabled: ids.length > 0, refetchInterval: false, placeholderData: keepPreviousData});
 export const useTrace = (id: string) => useGet<Trace>('trace', '/trace', {id}, {refetchInterval: false});
 
 export const useRules = () => useGet<Rule[]>('alerts', '/alerts');

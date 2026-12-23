@@ -40,6 +40,8 @@ test('every request counts, and only slow, failed and sampled ones are kept whol
   assert.deepEqual((await app.read('/api/traces?show=failed')).map((r: any) => r.id), [failed])
   assert.equal((await app.read('/api/traces?show=slowest'))[0].id, slow)
   assert.equal((await app.read('/api/traces?name=nope')).length, 0)
+  // Log lines carry IDs of requests that may not have been kept.
+  assert.deepEqual((await app.read(`/api/traces?ids=${failed},${PLAIN},nope`)).map((r: any) => r.id), [failed])
 
   const { services, operations } = await app.read('/api/operations')
   assert.deepEqual(services, ['shop-api'])

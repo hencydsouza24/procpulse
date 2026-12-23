@@ -1,15 +1,18 @@
-import {useDeferredValue, useEffect, useLayoutEffect, useRef, useState, type ReactNode} from 'react';
+import {useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode} from 'react';
+import {useNavigate} from 'react-router';
 import {parseAsInteger, parseAsString, useQueryState} from 'nuqs';
 import {HStack, VStack} from '@astryxdesign/core/Stack';
 import {Text} from '@astryxdesign/core/Text';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {DateTimeInput, type ISODateTimeString} from '@astryxdesign/core/DateTimeInput';
 import {Button} from '@astryxdesign/core/Button';
+import {DropdownMenu} from '@astryxdesign/core/DropdownMenu';
 import {CodeBlock} from '@astryxdesign/core/CodeBlock';
 import Empty from '@/components/atoms/Empty.tsx';
-import {useLogs} from '@/api/queries.ts';
+import {useKeptTraces, useLogs} from '@/api/queries.ts';
 import type {LogLine} from '@/api/types.ts';
-import {clock, dateTime, localIso} from '@/lib/format.ts';
+import {clock, dateTime, localIso, millis} from '@/lib/format.ts';
+import {traceIds, withoutTraceIds} from '@/lib/trace.ts';
 
 const NEAR_END = 24;
 const LIMIT = 500;
@@ -38,6 +41,9 @@ export default function LogView({server, id, until, filter}: {server?: string; i
     const scroller = [root, ...root.querySelectorAll<HTMLElement>('*')].find(el => el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY));
     if (scroller) scroller.scrollTop = scroller.scrollHeight;
   }, [lines, isFollowing]);
+  const navigate = useNavigate();
+  const ids = useMemo(() => traceIds(lines.map(l => l.line)), [lines]);
+  const kept = useKeptTraces(ids).data ?? [];
   const hasLines = lines.length > 0;
   useEffect(() => {
     const root = block.current;
@@ -51,7 +57,7 @@ export default function LogView({server, id, until, filter}: {server?: string; i
     return () => root?.removeEventListener('scroll', track, options);
   }, [hasLines]);
 
-  const text = lines.map(l => `${before ? dateTime(l.at) : clock(l.at)} ${id === undefined ? `${l.server}/${l.process} ` : ''}${l.stream === 'err' ? 'ERR ' : ''}${l.line}`).join('\n');
+  const text = lines.map(l => `${before ? dateTime(l.at) : clock(l.at)} ${id === undefined ? `${l.server}/${l.process} ` : ''}${l.stream === 'err' ? 'ERR ' : ''}${withoutTraceIds(l.line)}`).join('\n');
   // A log line can itself hold line breaks, so count rows, not entries.
   let row = 1;
   const errorRows = lines.flatMap(l => {
@@ -70,6 +76,10 @@ export default function LogView({server, id, until, filter}: {server?: string; i
         )}
         {!until && lines.length >= LIMIT && <Button label="Older lines" variant="secondary" onClick={() => void setBefore(lines[0].at)} />}
         {!until && before && <Button label="Back to live" variant="secondary" onClick={() => void setBefore(null)} />}
+        {ids.length > 0 && kept.length > 0 && (
+          <DropdownMenu button={{label: 'Requests in these lines', variant: 'secondary'}} menuMaxHeight={400}
+            items={kept.map(t => ({label: `${clock(t.at)} ${t.name}, ${millis(t.duration)}${t.failed ? ', failed' : ''}`, onClick: () => void navigate(`/requests/${t.id}`)}))} />
+        )}
       </HStack>
       {error && <Text>{error.message}</Text>}
       {hasLines ? (
