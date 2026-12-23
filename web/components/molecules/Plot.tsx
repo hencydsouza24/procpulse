@@ -3,6 +3,7 @@ import {VStack, HStack} from '@astryxdesign/core/Stack';
 import {Card} from '@astryxdesign/core/Card';
 import {Text} from '@astryxdesign/core/Text';
 import type {Values} from '@/api/types.ts';
+import {when} from '@/lib/format.ts';
 
 type Series = {name: string; values: Values};
 
@@ -10,7 +11,6 @@ type Series = {name: string; values: Values};
 export const COLORS = ['blue', 'brown', 'cyan', 'red', 'purple'].map(c => `var(--color-data-categorical-${c})`);
 export const WIDTH = 600;
 export const HEIGHT = 140;
-export const when = (at: number) => new Date(at).toLocaleString([], {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
 
 /** Title, legend with the values under the pointer (or the latest), the plot, and its time span. */
 export function Plot({title, at, series, colors, format, top, actions, children}: {
@@ -18,6 +18,7 @@ export function Plot({title, at, series, colors, format, top, actions, children}
 }) {
   const [cursor, setCursor] = useState<number>();
   const last = at.length - 1;
+  const endsNow = Date.now() - at[last] < 2 * (at[last] - at[last - 1]);
   const clamp = (i: number) => Math.min(Math.max(i, 0), last);
   const track = (event: PointerEvent<SVGSVGElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
@@ -61,7 +62,7 @@ export function Plot({title, at, series, colors, format, top, actions, children}
         <HStack hAlign="between">
           <Text type="supporting" color="secondary">{when(at[0])}</Text>
           {cursor !== undefined && <Text type="supporting">{when(at[cursor])}</Text>}
-          <Text type="supporting" color="secondary">now</Text>
+          <Text type="supporting" color="secondary">{endsNow ? 'now' : when(at[last])}</Text>
         </HStack>
       </VStack>
     </Card>

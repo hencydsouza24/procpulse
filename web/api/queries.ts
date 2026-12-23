@@ -1,7 +1,8 @@
 import {keepPreviousData, queryOptions, useQuery, type UseQueryOptions} from '@tanstack/react-query';
 import {ApiError, client} from './client.ts';
+import type {Range} from '@/hooks/useRange.ts';
 import type {
-  Check, CheckHistory, Dashboard, DashboardData, Issue, Key, LogLine, LogQuery, Me, MonitorEvent, ProcessDetail, Profile, Result, Rule, Server, Settings, Token, TrendData, User, Version,
+  App, AppDetail, Check, CheckHistory, Dashboard, DashboardData, Issue, Key, LogLine, LogQuery, Me, MonitorEvent, ProcessDetail, Profile, Result, Rule, Server, Settings, Token, Release, TrendData, User,
 } from './types.ts';
 
 const LIVE = 2_000;
@@ -26,11 +27,14 @@ export const meQuery = queryOptions<Me | null>({
 export const useMe = () => useQuery(meQuery);
 export const useIsAdmin = () => useMe().data?.role === 'admin';
 export const useSignInMethods = () => useGet<{sso: boolean; password: boolean}>('auth', '/auth', undefined, {refetchInterval: false});
-export const useVersion = () => useGet<Version>('version', '/version', undefined, {refetchInterval: HOUR});
+export const useVersion = () => useGet<Release>('version', '/version', undefined, {refetchInterval: HOUR});
 
 export const useServers = () => useGet<Server[]>('servers', '/servers');
-export const useProcess = (server: string, id: number, range: string) =>
-  useGet<ProcessDetail>('process', '/process', {server, id, range}, {placeholderData: keepPreviousData});
+export const useProcess = (server: string, id: number, range: Range) =>
+  useGet<ProcessDetail>('process', '/process', {server, id, ...range}, {placeholderData: keepPreviousData});
+export const useApps = () => useGet<App[]>('apps', '/apps');
+export const useApp = (name: string, range: Range, instances: string[]) =>
+  useGet<AppDetail>('app', '/app', {name, ...range, ...(instances.length && {instances: instances.join()})}, {refetchInterval: SLOW, placeholderData: keepPreviousData});
 export const useSettings = (server: string, id: number) => useQuery<Settings>({
   queryKey: ['config', {server, id}],
   queryFn: async () => {
@@ -41,7 +45,7 @@ export const useSettings = (server: string, id: number) => useQuery<Settings>({
   // Refreshing under the form would throw away what is being typed.
   staleTime: Infinity, refetchOnMount: 'always', refetchOnWindowFocus: false, retry: false,
 });
-export const useTrends = (range: string) => useGet<TrendData>('trends', '/trends', {range}, {refetchInterval: SLOW, placeholderData: keepPreviousData});
+export const useTrends = (range: Range) => useGet<TrendData>('trends', '/trends', {...range}, {refetchInterval: SLOW, placeholderData: keepPreviousData});
 export const useEvents = () => useGet<MonitorEvent[]>('events', '/events');
 export const useLogs = (query: LogQuery) => useGet<LogLine[]>('logs', '/logs', query, {refetchInterval: query.until ? false : LIVE, placeholderData: keepPreviousData});
 export const useIssues = () => useGet<Issue[]>('issues', '/issues');
@@ -49,12 +53,12 @@ export const useProfiles = () => useGet<Profile[]>('profiles', '/profiles');
 
 export const useRules = () => useGet<Rule[]>('alerts', '/alerts');
 export const useChecks = () => useGet<Check[]>('checks', '/checks');
-export const useCheckHistory = (id: number, range: string) => useGet<CheckHistory>('check', '/check', {id, range}, {refetchInterval: SLOW, placeholderData: keepPreviousData});
+export const useCheckHistory = (id: number, range: Range) => useGet<CheckHistory>('check', '/check', {id, ...range}, {refetchInterval: SLOW, placeholderData: keepPreviousData});
 export const useChannels = () => useGet<{email: boolean}>('channels', '/channels', undefined, {refetchInterval: false});
 
 export const useDashboards = () => useGet<Dashboard[]>('dashboards', '/dashboards', undefined, {refetchInterval: SLOW});
-export const useDashboard = (id: number | undefined, range: string) =>
-  useGet<DashboardData>('dashboard', '/dashboard', {id, range}, {enabled: id !== undefined, refetchInterval: SLOW, placeholderData: keepPreviousData});
+export const useDashboard = (id: number | undefined, range: Range) =>
+  useGet<DashboardData>('dashboard', '/dashboard', {id, ...range}, {enabled: id !== undefined, refetchInterval: SLOW, placeholderData: keepPreviousData});
 
 export const useKeys = () => useGet<Key[]>('keys', '/keys');
 export const useUsers = () => useGet<User[]>('users', '/users', undefined, {refetchInterval: SLOW});

@@ -1,5 +1,7 @@
 // Connected servers: what they report, and the commands sent back to them.
 import jsonPatch from 'fast-json-patch'
+import type { Span } from '../../config/ranges.ts'
+import { ApiError } from '../errors/ApiError.ts'
 import type { Metrics, Store, Event } from '../store/store.service.ts'
 
 export type Send = (message: unknown) => void
@@ -22,10 +24,15 @@ function metrics(monitor: Record<string, { value?: unknown }> = {}): Metrics {
   return result
 }
 
+// The repository address is left out, because it can hold a password.
+const version = (v: any) => v?.revision
+  ? { branch: String(v.branch ?? '').slice(0, 100), revision: String(v.revision).slice(0, 40), hasChanges: Boolean(v.unstaged) }
+  : undefined
+
 const toProcess = (p: any) => ({
   id: p.pm_id as number, name: p.name as string, status: p.status as string, cpu: p.cpu as number, memory: p.memory as number,
   restarts: p.restart_time as number, startedAt: p.pm_uptime as number, mode: p.exec_mode as string,
-  script: p.path as string, interpreter: p.interpreter as string, metrics: metrics(p.axm_monitor),
+  script: p.path as string, interpreter: p.interpreter as string, environment: p.node_env ? String(p.node_env).slice(0, 60) : undefined, version: version(p.versioning), metrics: metrics(p.axm_monitor),
   actions: (p.axm_actions ?? []).filter((a: any) => a.action_type === 'custom').map((a: any) => String(a.action_name)) as string[],
 })
 export type Process = ReturnType<typeof toProcess>
@@ -218,6 +225,15 @@ export function createMonitor(store: Store, helperHash?: string) {
       return { ok: true, message: 'The profile appears in the list when it finishes. The app needs @pm2/io.' }
     },
 
+    /** Forgets a server that is gone. One that connects again comes back. */
+    remove(name: string, deleteHistory: boolean) {
+      const s = servers.get(name)
+      if (!s) throw new ApiError(404, 'no such server')
+      if (s.online || s.helper) throw new ApiError(409, 'it is still connected')
+      servers.delete(name)
+      if (deleteHistory) store.removeServer(name)
+    },
+
     servers: () => [...servers.values()].filter(s => s.status).map(s => {
       const host = s.status.data?.server ?? {}
       return {
@@ -239,7 +255,7 @@ export function createMonitor(store: Store, helperHash?: string) {
       }
     }),
 
-    process(name: string, processId: number, rangeMs: number) {
+    process(name: string, processId: number, span: Span) {
       const s = servers.get(name)
       const found = s && processes(s).find(p => p.id === processId)
       if (!s || !found) return
@@ -248,7 +264,7 @@ export function createMonitor(store: Store, helperHash?: string) {
         online: s.online,
         hasHelper: Boolean(s.helper),
         process: found,
-        history: store.history(name, processId, found.name, rangeMs),
+        history: store.history(name, processId, found.name, span),
         events: store.events(50, { server: name, pid: processId }),
       }
     },

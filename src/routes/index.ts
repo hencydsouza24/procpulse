@@ -1,4 +1,5 @@
 // Every API address in one place. Reading needs a login; changing anything needs an admin, which the router enforces.
+import type { createAppController } from '../modules/app/app.controller.ts'
 import type { createAuthController } from '../modules/auth/auth.controller.ts'
 import type { createChecks } from '../modules/check/check.service.ts'
 import type { createDashboardController } from '../modules/dashboard/dashboard.controller.ts'
@@ -19,6 +20,7 @@ export type Controllers = {
   key: ReturnType<typeof createKeyController>
   token: ReturnType<typeof createTokenController>
   monitor: ReturnType<typeof createMonitorController>
+  app: ReturnType<typeof createAppController>
   store: ReturnType<typeof createStoreController>
   dashboard: ReturnType<typeof createDashboardController>
   alert: Watch
@@ -49,7 +51,7 @@ export const publicRoutes = ({ auth, key, hasSso }: Controllers): Routes<PublicC
   }),
 })
 
-export const apiRoutes = ({ auth, user, key, token, monitor, store, dashboard, alert, check, checks, notifier, updates }: Controllers): Routes => ({
+export const apiRoutes = ({ auth, user, key, token, monitor, app, store, dashboard, alert, check, checks, notifier, updates }: Controllers): Routes => ({
   'GET /api/me': auth.me,
   'GET /api/version': () => [200, updates.version()],
 
@@ -66,12 +68,16 @@ export const apiRoutes = ({ auth, user, key, token, monitor, store, dashboard, a
   'DELETE /api/tokens': token.remove,
 
   'GET /api/servers': monitor.servers,
+  'DELETE /api/servers': monitor.remove,
   'GET /api/process': monitor.process,
   'POST /api/control': monitor.control,
   'GET /api/config': adminOnly(monitor.settings),
   'POST /api/config': monitor.configure,
   'POST /api/action': monitor.action,
   'POST /api/profile': monitor.profile,
+
+  'GET /api/apps': app.list,
+  'GET /api/app': app.read,
 
   'GET /api/events': store.events,
   'GET /api/trends': store.trends,
@@ -87,6 +93,6 @@ export const apiRoutes = ({ auth, user, key, token, monitor, store, dashboard, a
 
   ...watchRoutes('/api/alerts', alert),
   ...watchRoutes('/api/checks', check),
-  'GET /api/check': ({ number, range }) => [200, { points: checks.history(number('id') ?? NaN, range('24h')) }],
+  'GET /api/check': ({ number, span }) => [200, { points: checks.history(number('id') ?? NaN, span('24h')) }],
   'GET /api/channels': () => [200, { email: notifier.hasEmail }],
 })

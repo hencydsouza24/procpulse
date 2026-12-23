@@ -18,7 +18,7 @@ import ProcessSettings from '@/components/organisms/ProcessSettings.tsx';
 import {errorOf} from '@/api/client.ts';
 import {useIsAdmin, useProcess} from '@/api/queries.ts';
 import {useRange} from '@/hooks/useRange.ts';
-import {uptime} from '@/lib/format.ts';
+import {appHref, uptime, versionLabel} from '@/lib/format.ts';
 
 const TABS = ['charts', 'logs', 'events', 'settings'] as const;
 
@@ -52,6 +52,9 @@ function Detail({server, id}: {server: string; id: number}) {
         <MetadataListItem label="Mode">{p.mode}</MetadataListItem>
         <MetadataListItem label="Script">{p.script}</MetadataListItem>
         <MetadataListItem label="Interpreter">{p.interpreter}</MetadataListItem>
+        {p.environment && <MetadataListItem label="Environment">{p.environment}</MetadataListItem>}
+        {p.version && <MetadataListItem label="Version">{versionLabel(p.version)}</MetadataListItem>}
+        <MetadataListItem label="App"><Link href={appHref(p.name)}>All instances</Link></MetadataListItem>
       </MetadataList>
       {isAdmin && online && <Controls server={server} process={p} hasHelper={hasHelper} />}
       <TabList value={tab} onChange={value => void setTab(value as (typeof TABS)[number])} hasDivider>

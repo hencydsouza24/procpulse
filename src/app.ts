@@ -4,6 +4,8 @@ import { createServer } from 'node:http'
 import { extname } from 'node:path'
 import { createAgentGateway } from './modules/agent/agent.gateway.ts'
 import { createAlerts } from './modules/alert/alert.service.ts'
+import { createAppController } from './modules/app/app.controller.ts'
+import { createAppService } from './modules/app/app.service.ts'
 import { createAuthController } from './modules/auth/auth.controller.ts'
 import { createAuthService } from './modules/auth/auth.service.ts'
 import { createOidc, type OidcOptions } from './modules/auth/oidc.service.ts'
@@ -80,6 +82,7 @@ export async function start(opts: Options) {
     key: createKeyController(keys, gateway, opts.publicUrl),
     token: createTokenController(tokens),
     monitor: createMonitorController(monitor),
+    app: createAppController(createAppService(store, monitor)),
     store: createStoreController(store),
     dashboard: createDashboardController(createDashboardService(store)),
     alert: createWatchController(alerts.rules),

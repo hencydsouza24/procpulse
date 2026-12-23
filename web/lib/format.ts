@@ -1,4 +1,4 @@
-import type {Process, Target} from '@/api/types.ts';
+import type {Process, Target, Version} from '@/api/types.ts';
 
 export const bytes = (value?: number) =>
   value === undefined ? '-'
@@ -20,8 +20,21 @@ export const dateTime = (at: number) => new Date(at).toLocaleString();
 /** What a date and time field shows: local time, no zone. */
 export const localIso = (at: number) => new Date(at - new Date(at).getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
 export const processHref = (server: string, id: number) => `/process/${encodeURIComponent(server)}/${id}`;
+export const appHref = (name: string) => `/apps/${encodeURIComponent(name)}`;
+export const when = (at: number) => new Date(at).toLocaleString([], {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'});
+/** Git branch and short commit; a star means files were changed after it. */
+export const versionLabel = (v: Version) => `${v.branch} ${v.revision.slice(0, 7)}${v.hasChanges ? '*' : ''}`;
 export const targetLabel = (t: Target) => `${t.name} #${t.id} (${t.server})`;
 
 const percent = (v: number) => `${Math.round(v * 10) / 10}%`;
-const plain = (v: number) => v.toLocaleString();
-export const formatMetric = (metric: string) => (metric === 'cpu' ? percent : metric === 'memory' ? bytes : plain);
+// Units for the metrics PM2 adds on its own; custom metrics show as plain numbers.
+const UNITS: Record<string, string> = {
+  'Heap Size': ' MiB', 'Used Heap Size': ' MiB', 'Heap Usage': '%', 'Event Loop Latency': ' ms', 'Event Loop Latency p95': ' ms',
+  HTTP: ' req/min', 'HTTP Mean Latency': ' ms', 'HTTP P95 Latency': ' ms', HTTPS: ' req/min', 'HTTPS Mean Latency': ' ms', 'HTTPS P95 Latency': ' ms',
+};
+const LABELS: Record<string, string> = {cpu: 'CPU', memory: 'Memory', restarts: 'Restarts', HTTP: 'HTTP requests', HTTPS: 'HTTPS requests'};
+const nameOf = (metric: string) => metric.replace(/^custom:/, '');
+export const metricLabel = (metric: string) => LABELS[nameOf(metric)] ?? nameOf(metric);
+/** Takes cpu, memory, restarts or custom:<name>. */
+export const formatMetric = (metric: string) =>
+  metric === 'cpu' ? percent : metric === 'memory' ? bytes : (v: number) => `${(Math.round(v * 100) / 100).toLocaleString()}${UNITS[nameOf(metric)] ?? ''}`;

@@ -2,6 +2,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createMcpHandler, fromJsonSchema, McpServer } from '@modelcontextprotocol/server'
 import { toNodeHandler } from '@modelcontextprotocol/node'
+import { last } from '../../config/ranges.ts'
 import type { Monitor } from '../monitor/monitor.service.ts'
 import type { Store } from '../store/store.service.ts'
 import type { Token, TokenService } from '../token/token.service.ts'
@@ -24,7 +25,7 @@ export function createMcp(store: Store, monitor: Monitor, tokens: TokenService) 
       monitor.servers().map(s => ({ ...s, processes: s.processes.map(({ recentCpu, recentMemory, ...p }) => p) })))
     tool('get_process', 'One process with its history and recent events. range_hours defaults to 1.' + UNTRUSTED,
       { server: text, id: num, range_hours: num }, ['server', 'id'],
-      a => monitor.process(a.server, a.id, Math.min(Math.max(a.range_hours ?? 1, 0.1), 720) * 3_600_000))
+      a => monitor.process(a.server, a.id, last(Math.min(Math.max(a.range_hours ?? 1, 0.1), 720) * 3_600_000)))
     tool('recent_events', 'Restarts, exceptions, alerts and control actions, newest first.' + UNTRUSTED, {}, [], () => store.events(100))
     tool('list_issues', 'Exceptions grouped by process, message and stack frame.' + UNTRUSTED, {}, [], () => store.issues())
     tool('search_logs', 'The last matching log lines, oldest first. Set until to an ISO time to look further back.' + UNTRUSTED, { server: text, id: num, search: text, until: text, limit: num }, [], a => {

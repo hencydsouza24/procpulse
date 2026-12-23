@@ -9,6 +9,7 @@ import {Banner} from '@astryxdesign/core/Banner';
 import {Table, pixel, proportional, type TableColumn} from '@astryxdesign/core/Table';
 import Page from '@/components/templates/Page.tsx';
 import Empty from '@/components/atoms/Empty.tsx';
+import RemoveServerDialog from '@/components/organisms/RemoveServerDialog.tsx';
 import HelperDialog from '@/components/organisms/HelperDialog.tsx';
 import {HelperStep, LinkStep} from '@/components/molecules/SetupSteps.tsx';
 import {errorOf} from '@/api/client.ts';
@@ -28,6 +29,7 @@ export default function Servers() {
   const created = createKey.data;
   const ask = useConfirm(s => s.ask);
   const [label, setLabel] = useState('');
+  const [removing, setRemoving] = useState<string>();
   const [helperFor, setHelperFor] = useState<{name: string; isUpdate: boolean}>();
 
   const create = (event: FormEvent) => {
@@ -50,6 +52,7 @@ export default function Servers() {
       </HStack>
     )},
     {key: 'server', header: 'Versions', width: proportional(1, {minWidth: 170}), renderCell: s => <Text color="secondary">PM2 {s.server.pm2Version ?? '-'}, Node {s.server.nodeVersion ?? '-'}</Text>},
+    ...(servers?.some(s => !s.online) ? [{key: 'actions', header: '', align: 'end' as const, width: pixel(110), renderCell: (s: Server) => !s.online && <Button label="Remove" size="sm" variant="secondary" onClick={() => setRemoving(s.name)} />}] : []),
   ];
   const keyColumns: TableColumn<Key>[] = [
     {key: 'label', header: 'Name', width: proportional(1, {minWidth: 120})},
@@ -91,6 +94,7 @@ export default function Servers() {
         <Text color="secondary">One per server, so you can cut off one without touching the others.</Text>
         <Table<Key> data={keys ?? []} columns={keyColumns} idKey="publicKey" emptyState={<Empty isLoading={!keys} title="No keys yet" description="Adding a server creates one." />} />
       </VStack>
+      {removing && <RemoveServerDialog server={removing} onClose={() => setRemoving(undefined)} />}
       {helperFor && <HelperDialog server={helperFor.name} isUpdate={helperFor.isUpdate} onClose={() => setHelperFor(undefined)} />}
     </Page>
   );

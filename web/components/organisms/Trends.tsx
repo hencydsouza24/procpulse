@@ -5,11 +5,11 @@ import {Text, Heading} from '@astryxdesign/core/Text';
 import {Link} from '@astryxdesign/core/Link';
 import {Skeleton} from '@astryxdesign/core/Skeleton';
 import RangeControl from '@/components/molecules/RangeControl.tsx';
-import {COLORS, HEIGHT, Lines, Plot, WIDTH, when} from '@/components/molecules/Plot.tsx';
+import {COLORS, HEIGHT, Lines, Plot, WIDTH} from '@/components/molecules/Plot.tsx';
 import {useTrends} from '@/api/queries.ts';
 import type {TrendData} from '@/api/types.ts';
 import {useRange} from '@/hooks/useRange.ts';
-import {bytes, processHref} from '@/lib/format.ts';
+import {bytes, processHref, when} from '@/lib/format.ts';
 
 function Bars({title, at, series, colors}: {title: string; at: number[]; series: {name: string; values: number[]}[]; colors: string[]}) {
   const top = Math.max(1, ...at.map((_, i) => series.reduce((sum, s) => sum + s.values[i], 0)));
@@ -82,7 +82,7 @@ export default function Trends() {
 
   return (
     <VStack gap={3}>
-      <HStack hAlign="between" vAlign="end">
+      <HStack gap={3} hAlign="between" vAlign="end" wrap="wrap">
         <Heading level={2}>Trends</Heading>
         <RangeControl value={range} onChange={setRange} />
       </HStack>

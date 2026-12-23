@@ -1,7 +1,9 @@
 export type Metrics = Record<string, number>;
+export type Version = {branch: string; revision: string; hasChanges: boolean};
 export type Process = {
   id: number; name: string; status: string; cpu: number; memory: number; restarts: number;
   startedAt: number; mode: string; script: string; interpreter: string; metrics: Metrics; actions: string[];
+  environment?: string; version?: Version;
 };
 export type Server = {
   name: string; online: boolean; hasHelper: boolean; helperOutdated: boolean;
@@ -25,6 +27,12 @@ export type TrendData = {
   exceptions: number[]; starts: number[]; out: number[]; err: number[];
 };
 
+export type App = {
+  name: string; instances: {server: string; id: number; status: string}[]; errors: {hour: number; day: number; week: number};
+  cpu: number; memory: number; restarts: number; requests?: number; latency?: number; eventLoop?: number; environments: string[]; versions: Version[];
+};
+/** metrics holds one line per shown instance, under cpu, memory, restarts or custom:<name>. */
+export type AppDetail = App & {at: number[]; shown: Target[]; metrics: Record<string, Values[]>};
 export type Issue = {fingerprint: string; count: number; first: number; last: number; server: string; process: string; processId: number; message: string; stack?: string};
 export type Profile = {id: number; at: number; server: string; process: string; type: string; size: number};
 
@@ -51,4 +59,4 @@ export type Token = {id: number; name: string; role: string; at: number};
 export type Settings = {memoryMb: number; maxRestarts: number; restartDelay: number; backoff: number; killTimeout: number; cron: string; instances: number; cluster: boolean};
 /** What a command sent to a server came back with. */
 export type Result<T = unknown> = {ok: boolean; message?: string; data?: T};
-export type Version = {current: string; latest?: string};
+export type Release = {current: string; latest?: string};

@@ -4,7 +4,7 @@ import type { Store } from './store.service.ts'
 
 export const createStoreController = (store: Store) => ({
   events: (): Reply => [200, store.events()],
-  trends: ({ range }: Context): Reply => [200, store.trends(range())],
+  trends: ({ span }: Context): Reply => [200, store.trends(span())],
   issues: (): Reply => [200, store.issues()],
   logs: ({ text, number }: Context): Reply => [200, store.logs({
     server: text('server'), pid: number('id'), search: text('q'), after: number('after'), until: number('until'), limit: number('limit') || undefined,

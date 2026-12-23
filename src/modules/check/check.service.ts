@@ -1,4 +1,5 @@
 // Uptime checks: asks each address on its own interval and reports what does not answer.
+import type { Span } from '../../config/ranges.ts'
 import type { Channel, Notifier } from '../notification/notification.service.ts'
 import { atLeast, createWatches, isWebUrl } from '../notification/watch.service.ts'
 import { addColumn } from '../store/addColumn.ts'
@@ -87,8 +88,8 @@ export function createChecks({ db }: Store, notifier: Notifier) {
       },
     }),
     /** At most about 360 points. MIN(ok): a point covering several checks is bad when any of them failed. */
-    history: (id: number, rangeMs: number) => db.prepare(`SELECT MAX(at) AS at, ROUND(AVG(latency)) AS latency, MIN(ok) AS ok FROM check_samples
-      WHERE check_id = ? AND at >= ? GROUP BY at / CAST(? AS INTEGER) ORDER BY 1`).all(id, Date.now() - rangeMs, Math.max(1, Math.floor(rangeMs / 360))),
+    history: (id: number, { from, to }: Span) => db.prepare(`SELECT MAX(at) AS at, ROUND(AVG(latency)) AS latency, MIN(ok) AS ok FROM check_samples
+      WHERE check_id = ? AND at BETWEEN ? AND ? GROUP BY at / CAST(? AS INTEGER) ORDER BY 1`).all(id, from, to, Math.max(1, Math.floor((to - from) / 360))),
     close() {
       closed = true
       clearInterval(timer)

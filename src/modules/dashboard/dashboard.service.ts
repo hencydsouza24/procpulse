@@ -1,4 +1,5 @@
 // Saved dashboards, shared by everyone who can sign in.
+import type { Span } from '../../config/ranges.ts'
 import { ApiError } from '../errors/ApiError.ts'
 import type { Store } from '../store/store.service.ts'
 
@@ -29,10 +30,10 @@ export function createDashboardService({ db, series }: Store) {
   return {
     list: () => db.prepare('SELECT * FROM dashboards ORDER BY name').all().map(parse),
     /** One dashboard with the data its charts draw. */
-    read(id: number, rangeMs: number) {
+    read(id: number, span: Span) {
       const row = db.prepare('SELECT * FROM dashboards WHERE id = ?').get(id)
       if (!row) throw new ApiError(404, 'no such dashboard')
-      const { at, read } = series(rangeMs)
+      const { at, read } = series(span)
       const dashboard = parse(row)
       return { ...dashboard, at, charts: dashboard.charts.map((c: Chart) => ({ ...c, series: c.targets.map(t => read(t.server, t.id, t.name, c.metric)) })) }
     },

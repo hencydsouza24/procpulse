@@ -1,4 +1,4 @@
-import {useNavigate, useParams} from 'react-router';
+import {useLocation, useNavigate, useParams} from 'react-router';
 import {parseAsString, useQueryState} from 'nuqs';
 import {HStack} from '@astryxdesign/core/Stack';
 import {Grid} from '@astryxdesign/core/Grid';
@@ -23,6 +23,7 @@ export default function Dashboards() {
   const isAdmin = useIsAdmin();
   const {id} = useParams();
   const navigate = useNavigate();
+  const {search} = useLocation();
   const [range, setRange] = useRange();
   // Which dialog is open: new, rename, chart-new or chart-2.
   const [open, setOpen] = useQueryState('open', parseAsString);
@@ -51,7 +52,7 @@ export default function Dashboards() {
     <Page title="Dashboards" error={errorOf(save, remove, list, loaded)} intro="Charts you choose, shared with everyone who can sign in.">
       <HStack gap={3} hAlign="between" vAlign="end" wrap="wrap">
         <HStack gap={2} vAlign="end" wrap="wrap">
-          {current && <Selector label="Dashboard" options={list.data!.map(d => ({value: String(d.id), label: d.name}))} value={String(current.id)} onChange={value => navigate(`/dashboards/${value}?range=${range}`)} />}
+          {current && <Selector label="Dashboard" options={list.data!.map(d => ({value: String(d.id), label: d.name}))} value={String(current.id)} onChange={value => navigate(`/dashboards/${value}${search}`)} />}
           {isAdmin && current && <Button label="Rename" variant="secondary" onClick={() => void setOpen('rename')} />}
           {isAdmin && current && <Button label="Delete" variant="secondary" onClick={removeDashboard} />}
           {isAdmin && <Button label="New dashboard" variant={current ? 'secondary' : 'primary'} onClick={() => void setOpen('new')} />}

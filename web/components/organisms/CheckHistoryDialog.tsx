@@ -12,7 +12,7 @@ import type {Range} from '@/hooks/useRange.ts';
 const milliseconds = (v: number) => `${v} ms`;
 
 export default function CheckHistoryDialog({check, onClose}: {check: Check; onClose: () => void}) {
-  const [range, setRange] = useState<Range>('24h');
+  const [range, setRange] = useState<Range>({range: '24h'});
   const {data} = useCheckHistory(check.id, range);
   const lastFailure = data?.points.findLast(p => !p.ok);
   return (

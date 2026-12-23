@@ -26,6 +26,8 @@ export const router = createBrowserRouter([
     {path: '/login', lazy: {Component: async () => (await import('@/pages/Login.tsx')).default}},
     {element: <AppLayout />, children: [
       {path: '/', lazy: {Component: async () => (await import('@/pages/Overview.tsx')).default}},
+      {path: '/apps', lazy: {Component: async () => (await import('@/pages/Apps.tsx')).default}},
+      {path: '/apps/:name', lazy: {Component: async () => (await import('@/pages/AppDetail.tsx')).default}},
       {path: '/process/:server/:id', lazy: {Component: async () => (await import('@/pages/ProcessDetail.tsx')).default}},
       {path: '/dashboards/:id?', lazy: {Component: async () => (await import('@/pages/Dashboards.tsx')).default}},
       {path: '/logs', lazy: {Component: async () => (await import('@/pages/Logs.tsx')).default}},

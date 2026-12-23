@@ -3,7 +3,7 @@ import {Navigate, Outlet, useLocation} from 'react-router';
 import {AppShell} from '@astryxdesign/core/AppShell';
 import {SideNav, SideNavHeading, SideNavItem, SideNavSection} from '@astryxdesign/core/SideNav';
 import {Icon} from '@astryxdesign/core/Icon';
-import {Bell, Bot, Bug, ChartLine, CodeXml, LayoutDashboard, LogOut, ScrollText, Server, Users} from 'lucide-react';
+import {Bell, Bot, Boxes, Bug, ChartLine, CodeXml, LayoutDashboard, LogOut, ScrollText, Server, Users} from 'lucide-react';
 import ExternalLink from '@/components/atoms/ExternalLink.tsx';
 import UpdateBanner from '@/components/molecules/UpdateBanner.tsx';
 import ConfirmDialog from '@/components/organisms/ConfirmDialog.tsx';
@@ -13,6 +13,7 @@ import {REPO} from '@/lib/repo.ts';
 
 const MONITOR = [
   {label: 'Overview', href: '/', icon: LayoutDashboard},
+  {label: 'Apps', href: '/apps', icon: Boxes},
   {label: 'Dashboards', href: '/dashboards', icon: ChartLine},
   {label: 'Logs', href: '/logs', icon: ScrollText},
   {label: 'Errors and profiles', href: '/errors', icon: Bug},

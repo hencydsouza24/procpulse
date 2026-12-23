@@ -32,6 +32,7 @@ export function useSignOut() {
   });
 }
 
+export const useRemoveServer = () => useSend<{name: string; deleteHistory: boolean}>('delete', '/servers', ['servers', 'apps', 'trends', 'events', 'logs']);
 export const useControl = () => useSend<At & {action: string}, Result>('post', '/control', ['servers', 'process', 'events']);
 export const useRunAction = () => useSend<At & {name: string}, Result>('post', '/action', ['events']);
 export const useRecordProfile = () => useSend<At & {type: string}, Result>('post', '/profile', ['events']);

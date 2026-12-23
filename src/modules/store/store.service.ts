@@ -1,6 +1,7 @@
 // SQLite storage for samples, events, logs and profiles.
 import { DatabaseSync } from 'node:sqlite'
 import { createHash } from 'node:crypto'
+import type { Span } from '../../config/ranges.ts'
 
 export type Metrics = Record<string, number>
 export type Sample = { at: number; cpu: number; memory: number; restarts: number; metrics: Metrics }
@@ -11,6 +12,13 @@ export type LogLine = { id: number; at: number; server: string; process: string;
 const DAY = 24 * 60 * 60 * 1000
 const MINUTE = 60_000
 const TREND_POINTS = 60
+
+/** Cuts a span into 60 equal steps, for charts that share one time axis. */
+function axis({ from, to }: Span) {
+  const bucket = Math.max(MINUTE, Math.floor((to - from) / TREND_POINTS))
+  const first = Math.floor(to / bucket) - TREND_POINTS + 1
+  return { bucket, first, start: first * bucket, end: (first + TREND_POINTS) * bucket - 1, at: Array.from({ length: TREND_POINTS }, (_, i) => (first + i) * bucket) }
+}
 
 export function openStore(path: string, { retentionDays = 30, maxLogs = 1_000_000 } = {}) {
   const db = new DatabaseSync(path)
@@ -76,20 +84,19 @@ export function openStore(path: string, { retentionDays = 30, maxLogs = 1_000_00
       addHostMinute.run(minute(Date.now()), server, cpu, memory, disk)
     },
     /** Everything over a range, each series the same 60 steps long. null means nothing was reported then. */
-    trends(rangeMs: number) {
+    trends(span: Span) {
       flush()
-      const bucket = Math.max(MINUTE, Math.floor(rangeMs / TREND_POINTS))
-      const first = Math.floor(Date.now() / bucket) - TREND_POINTS + 1
+      const { bucket, first, start, end, at } = axis(span)
       // Without the cast SQLite divides as decimals and nothing is grouped.
       const step = 'at / CAST(? AS INTEGER) AS step'
-      const rows = (sql: string) => db.prepare(sql).all(bucket, first * bucket) as any[]
+      const rows = (sql: string) => db.prepare(sql).all(bucket, start, end) as any[]
       const series = <T>(empty: T) => Array.from({ length: TREND_POINTS }, () => empty)
       const round = (v: number) => Math.round(v * 10) / 10
 
       type Trend = { server: string; id: number; name: string; cpu: (number | null)[]; memory: (number | null)[]; online: (number | null)[]; uptime: number }
       const processes = new Map<string, Trend & { up: number; seen: number }>()
       for (const r of rows(`SELECT server, pid, name, ${step}, SUM(cpu) AS cpu, SUM(memory) AS memory, SUM(online) AS online, SUM(n) AS n
-        FROM process_minutes WHERE at >= ? GROUP BY server, name, pid, step ORDER BY server, name, pid`)) {
+        FROM process_minutes WHERE at BETWEEN ? AND ? GROUP BY server, name, pid, step ORDER BY server, name, pid`)) {
         const key = `${r.server}/${r.pid}/${r.name}`
         const p = processes.get(key) ?? { server: r.server, id: r.pid, name: r.name, cpu: series(null), memory: series(null), online: series(null), uptime: 0, up: 0, seen: 0 } as Trend & { up: number; seen: number }
         processes.set(key, p)
@@ -102,7 +109,7 @@ export function openStore(path: string, { retentionDays = 30, maxLogs = 1_000_00
       }
       const hosts = new Map<string, { server: string; cpu: (number | null)[]; memory: (number | null)[]; disk: (number | null)[] }>()
       for (const r of rows(`SELECT server, ${step}, SUM(cpu) / SUM(n) AS cpu, SUM(memory) / SUM(n) AS memory, SUM(disk) / SUM(n) AS disk
-        FROM host_minutes WHERE at >= ? GROUP BY server, step`)) {
+        FROM host_minutes WHERE at BETWEEN ? AND ? GROUP BY server, step`)) {
         const h = hosts.get(r.server) ?? { server: r.server, cpu: series(null), memory: series(null), disk: series(null) }
         hosts.set(r.server, h)
         for (const field of ['cpu', 'memory', 'disk'] as const) h[field][r.step - first] = round(r[field])
@@ -114,10 +121,10 @@ export function openStore(path: string, { retentionDays = 30, maxLogs = 1_000_00
       }
       // PM2 reports 'online' each time an app starts, whether by hand, deploy or crash.
       const events = `SELECT ${step}, CASE type WHEN 'exception' THEN 'exception' ELSE 'start' END AS kind, COUNT(*) AS n FROM events
-        WHERE at >= ? AND (type = 'exception' OR (type = 'event' AND message = 'online')) GROUP BY step, kind`
-      const logs = `SELECT ${step}, stream AS kind, SUM(n) AS n FROM log_minutes WHERE at >= ? GROUP BY step, kind`
+        WHERE at BETWEEN ? AND ? AND (type = 'exception' OR (type = 'event' AND message = 'online')) GROUP BY step, kind`
+      const logs = `SELECT ${step}, stream AS kind, SUM(n) AS n FROM log_minutes WHERE at BETWEEN ? AND ? GROUP BY step, kind`
       return {
-        at: Array.from({ length: TREND_POINTS }, (_, i) => (first + i) * bucket),
+        at,
         processes: [...processes.values()].map(({ up, seen, ...p }) => ({ ...p, uptime: up / seen })),
         hosts: [...hosts.values()],
         exceptions: counts(events, 'exception'),
@@ -127,38 +134,63 @@ export function openStore(path: string, { retentionDays = 30, maxLogs = 1_000_00
       }
     },
     /**
-     * One process metric at a time on a shared axis of 60 steps. null means nothing was reported then.
+     * Process metrics on a shared axis of 60 steps. null means nothing was reported then.
      * shortcut: restarts and custom metrics scan raw samples, add them to process_minutes if 30 days gets slow.
      */
-    series(rangeMs: number) {
-      const bucket = Math.max(MINUTE, Math.floor(rangeMs / TREND_POINTS))
-      const first = Math.floor(Date.now() / bucket) - TREND_POINTS + 1
+    series(span: Span) {
+      const { bucket, first, start, end, at } = axis(span)
+      const place = (rows: any[], value: (row: any) => unknown) => {
+        const values: (number | null)[] = Array.from({ length: TREND_POINTS }, () => null)
+        for (const r of rows) values[r.step - first] = (value(r) as number | undefined) ?? null
+        return values
+      }
+      const usage = (server: string, pid: number, name: string) =>
+        db.prepare(`SELECT at / CAST(? AS INTEGER) AS step, SUM(cpu) / SUM(n) AS cpu, SUM(memory) / SUM(n) AS memory FROM process_minutes
+          WHERE at BETWEEN ? AND ? AND server = ? AND pid = ? AND name = ? GROUP BY step`).all(bucket, start, end, server, pid, name)
+      const samples = (server: string, pid: number, name: string) =>
+        db.prepare(`SELECT at / CAST(? AS INTEGER) AS step, MAX(at), restarts, metrics FROM samples
+          WHERE at BETWEEN ? AND ? AND server = ? AND pid = ? AND name = ? GROUP BY step`).all(bucket, start, end, server, pid, name)
+          .map((r: any) => ({ ...r, metrics: JSON.parse(r.metrics) as Metrics }))
       return {
-        at: Array.from({ length: TREND_POINTS }, (_, i) => (first + i) * bucket),
+        at,
         read(server: string, pid: number, name: string, metric: string) {
-          const custom = metric.startsWith('custom:') && metric.slice(7)
-          const rows = metric === 'cpu' || metric === 'memory'
-            ? db.prepare(`SELECT at / CAST(? AS INTEGER) AS step, SUM(${metric}) / SUM(n) AS value FROM process_minutes
-                WHERE at >= ? AND server = ? AND pid = ? AND name = ? GROUP BY step`).all(bucket, first * bucket, server, pid, name)
-            : db.prepare(`SELECT at / CAST(? AS INTEGER) AS step, MAX(at), restarts, metrics FROM samples
-                WHERE at >= ? AND server = ? AND pid = ? AND name = ? GROUP BY step`).all(bucket, first * bucket, server, pid, name)
-          const values: (number | null)[] = Array.from({ length: TREND_POINTS }, () => null)
-          for (const r of rows as any[]) {
-            const value = custom ? JSON.parse(r.metrics)[custom] : r.value ?? r.restarts
-            if (r.step - first < TREND_POINTS) values[r.step - first] = value ?? null
-          }
-          return values
+          if (metric === 'cpu' || metric === 'memory') return place(usage(server, pid, name), r => r[metric])
+          return place(samples(server, pid, name), r => (metric === 'restarts' ? r.restarts : r.metrics[metric.slice('custom:'.length)]))
+        },
+        /** Everything one process reported, by the same metric names. */
+        readAll(server: string, pid: number, name: string) {
+          const used = usage(server, pid, name)
+          const seen = samples(server, pid, name)
+          const names = [...new Set(seen.flatMap(r => Object.keys(r.metrics)))].sort()
+          return new Map([
+            ['cpu', place(used, r => r.cpu)],
+            ['memory', place(used, r => r.memory)],
+            ['restarts', place(seen, r => r.restarts)],
+            ...names.map(m => [`custom:${m}`, place(seen, r => r.metrics[m])] as const),
+          ])
         },
       }
     },
-    /** At most about 360 points, however long the range. */
-    history(server: string, pid: number, name: string, rangeMs: number): Sample[] {
-      const bucket = Math.max(1, Math.floor(rangeMs / 360))
+    /** At most about 360 points, however long the span. */
+    history(server: string, pid: number, name: string, { from, to }: Span): Sample[] {
+      const bucket = Math.max(1, Math.floor((to - from) / 360))
       // SQLite takes the bare column from the row holding MAX(at).
       return db.prepare(`SELECT MAX(at) AS at, ROUND(AVG(cpu), 1) AS cpu, ROUND(AVG(memory)) AS memory, MAX(restarts) AS restarts, metrics
-        FROM samples WHERE server = ? AND pid = ? AND name = ? AND at >= ? GROUP BY at / CAST(? AS INTEGER) ORDER BY at`)
-        .all(server, pid, name, Date.now() - rangeMs, bucket)
+        FROM samples WHERE server = ? AND pid = ? AND name = ? AND at BETWEEN ? AND ? GROUP BY at / CAST(? AS INTEGER) ORDER BY at`)
+        .all(server, pid, name, from, to, bucket)
         .map((r: any) => ({ ...r, metrics: JSON.parse(r.metrics) }))
+    },
+    /** Exceptions in the last hour, day and week, by app name. */
+    exceptionCounts() {
+      const ago = (hours: number) => Date.now() - hours * 60 * MINUTE
+      const rows = db.prepare(`SELECT process, SUM(at >= ?) AS hour, SUM(at >= ?) AS day, COUNT(*) AS week FROM events
+        WHERE type = 'exception' AND at >= ? GROUP BY process`).all(ago(1), ago(24), ago(24 * 7)) as any[]
+      return new Map(rows.map(({ process, ...counts }) => [process as string, counts as { hour: number; day: number; week: number }]))
+    },
+    /** Deletes everything recorded about one server. */
+    removeServer(server: string) {
+      flush()
+      for (const table of ['samples', 'events', 'logs', 'profiles', 'process_minutes', 'host_minutes']) db.prepare(`DELETE FROM ${table} WHERE server = ?`).run(server)
     },
 
     addEvent(e: Event) {

@@ -2,6 +2,7 @@ import {useState, type PointerEvent} from 'react';
 import {VStack, HStack} from '@astryxdesign/core/Stack';
 import {Text} from '@astryxdesign/core/Text';
 import Line, {WIDTH} from '@/components/atoms/Line.tsx';
+import {when} from '@/lib/format.ts';
 
 /** One series, so no legend: the title names it and the readout shows the value under the pointer. */
 export default function Chart({title, points, format}: {title: string; points: {at: number; value: number}[]; format: (value: number) => string}) {
@@ -32,7 +33,7 @@ export default function Chart({title, points, format}: {title: string; points: {
         )}
       </svg>
       <Text type="supporting" color="secondary">
-        {hover !== undefined && shown ? new Date(shown.at).toLocaleTimeString() : summary}
+        {hover !== undefined && shown ? when(shown.at) : summary}
       </Text>
     </VStack>
   );

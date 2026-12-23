@@ -1,6 +1,6 @@
 // Matches "METHOD /path" to a controller, after checking who is asking.
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { RANGES } from '../../config/ranges.ts'
+import { spanOf, type Span } from '../../config/ranges.ts'
 import { ApiError } from '../errors/ApiError.ts'
 import type { User } from '../user/user.service.ts'
 
@@ -10,8 +10,8 @@ export type PublicContext = {
   body: any
   text(name: string): string | undefined
   number(name: string): number | undefined
-  /** The asked time range in milliseconds. */
-  range(fallback?: string): number
+  /** The asked time range. */
+  span(fallback?: string): Span
 }
 export type Context = PublicContext & { user: User }
 /** Nothing means the controller answered by itself. */
@@ -53,7 +53,7 @@ export function createRouter({ open, api, currentUser }: Tables) {
       req, res, url, text,
       body: isRead ? undefined : await readJson(req),
       number: name => (text(name) === undefined ? undefined : Number(text(name))),
-      range: (fallback = '1h') => RANGES[Object.hasOwn(RANGES, text('range') ?? '') ? text('range')! : fallback],
+      span: (fallback = '1h') => spanOf(url.searchParams, fallback),
     })
     const route = `${req.method} ${url.pathname}`
     if (open[route]) return open[route](await context())
