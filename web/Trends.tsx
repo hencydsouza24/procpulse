@@ -4,7 +4,8 @@ import {Grid} from '@astryxdesign/core/Grid';
 import {Card} from '@astryxdesign/core/Card';
 import {Text, Heading} from '@astryxdesign/core/Text';
 import {Link} from '@astryxdesign/core/Link';
-import {Selector} from '@astryxdesign/core/Selector';
+import {Skeleton} from '@astryxdesign/core/Skeleton';
+import RangeControl from './RangeControl.tsx';
 import {usePoll} from './usePoll.ts';
 import {bytes, processHref} from './format.ts';
 
@@ -169,10 +170,10 @@ export default function Trends({onSignedOut}: {onSignedOut: () => void}) {
     <VStack gap={3}>
       <HStack hAlign="between" vAlign="end">
         <Heading level={2}>Trends</Heading>
-        <Selector label="Range" isLabelHidden options={[{value: '1h', label: 'Last hour'}, {value: '24h', label: 'Last day'}, {value: '7d', label: 'Last 7 days'}, {value: '30d', label: 'Last 30 days'}]} value={range} onChange={v => setRange(v ?? '1h')} />
+        <RangeControl value={range} onChange={setRange} />
       </HStack>
       {error && <Text>{error}</Text>}
-      {!data && !error && <Text color="secondary">Loading…</Text>}
+      {!data && !error && <Skeleton height={240} />}
       {data && !processes.length && <Text color="secondary">Nothing reported in this range yet.</Text>}
       {data && processes.length > 0 && (
         <>

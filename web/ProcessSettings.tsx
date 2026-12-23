@@ -1,9 +1,12 @@
-import {useState, type FormEvent} from 'react';
+import {useEffect, useState, type FormEvent} from 'react';
 import {HStack, VStack} from '@astryxdesign/core/Stack';
+import {Grid} from '@astryxdesign/core/Grid';
+import {Skeleton} from '@astryxdesign/core/Skeleton';
 import {Text, Heading} from '@astryxdesign/core/Text';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {Button} from '@astryxdesign/core/Button';
 import {Banner} from '@astryxdesign/core/Banner';
+import {useConfirm} from './useConfirm.tsx';
 import {send} from './api.ts';
 
 type Settings = {memoryMb: number; maxRestarts: number; restartDelay: number; backoff: number; killTimeout: number; cron: string; instances: number; cluster: boolean};
@@ -21,6 +24,7 @@ export default function ProcessSettings({server, id, name}: {server: string; id:
   const [saved, setSaved] = useState<Settings>();
   const [form, setForm] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const {ask, dialog} = useConfirm();
   const [outcome, setOutcome] = useState<{ok: boolean; message: string}>();
 
   const load = async () => {
@@ -37,14 +41,15 @@ export default function ProcessSettings({server, id, name}: {server: string; id:
     setBusy(false);
   };
 
+  useEffect(() => void run(load), []);
+
   const fields = saved?.cluster ? [...FIELDS, {key: 'instances' as const, label: 'Instances'}] : FIELDS;
   const save = (event: FormEvent) => {
     event.preventDefault();
     const changed = fields.filter(f => form[f.key].trim() !== String(saved![f.key]));
     if (!changed.length) return setOutcome({ok: true, message: 'Nothing changed'});
     const restarts = changed.some(f => f.key !== 'instances');
-    if (restarts && !confirm(`PM2 restarts ${name} (${saved!.instances} running) to apply this. Continue?`)) return;
-    run(async () => {
+    const apply = () => run(async () => {
       // An empty number becomes NaN, sent as null, which the helper refuses.
       const settings = Object.fromEntries(changed.map(f => [f.key, f.key === 'cron' ? form.cron.trim() : parseFloat(form[f.key])]));
       const reply = await send('POST', '/api/config', {server, id, settings});
@@ -52,13 +57,15 @@ export default function ProcessSettings({server, id, name}: {server: string; id:
       setOutcome({ok: true, message: 'Saved'});
       await load();
     });
+    if (!restarts) return apply();
+    ask({title: `Restart ${name} to apply this?`, description: `PM2 restarts every instance (${saved!.instances} running).`, actionLabel: 'Save and restart', isDestructive: false, onConfirm: apply});
   };
 
   if (!saved) {
     return (
       <VStack gap={2}>
-        <HStack><Button label="Edit PM2 settings" variant="secondary" isDisabled={busy} onClick={() => run(load)} /></HStack>
-        {outcome && <Banner status="error" title={outcome.message} />}
+        {outcome ? <Banner status="error" title={outcome.message} /> : <Skeleton height={160} />}
+        {outcome && <HStack><Button label="Try again" variant="secondary" isDisabled={busy} onClick={() => run(load)} /></HStack>}
       </VStack>
     );
   }
@@ -66,17 +73,17 @@ export default function ProcessSettings({server, id, name}: {server: string; id:
     <form onSubmit={save}>
       <VStack gap={3}>
         <Heading level={2}>PM2 settings</Heading>
-        <HStack gap={3} vAlign="end" wrap="wrap">
+        <Grid columns={{minWidth: 240}} gap={3}>
           {fields.map(f => <TextInput key={f.key} label={f.label} value={form[f.key]} onChange={value => setForm({...form, [f.key]: value})} />)}
-        </HStack>
+        </Grid>
         <Text color="secondary">
           Applies to every instance of {name}. An ecosystem file overrides this at the next deploy. Run pm2 save on the server to keep it after a reboot.
         </Text>
         <HStack gap={2}>
-          <Button label="Save settings" type="submit" variant="primary" isDisabled={busy} />
-          <Button label="Close" variant="ghost" onClick={() => setSaved(undefined)} />
+          <Button label="Save settings" type="submit" variant="primary" isDisabled={busy} isLoading={busy} />
         </HStack>
         {outcome && <Banner status={outcome.ok ? 'success' : 'error'} title={outcome.message} />}
+        {dialog}
       </VStack>
     </form>
   );

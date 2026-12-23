@@ -1,7 +1,8 @@
 import {useCallback, useEffect, useState} from 'react';
 import {AppShell} from '@astryxdesign/core/AppShell';
 import {SideNav, SideNavHeading, SideNavItem, SideNavSection} from '@astryxdesign/core/SideNav';
-import {Button} from '@astryxdesign/core/Button';
+import {Icon} from '@astryxdesign/core/Icon';
+import {Bell, Bot, Bug, KeyRound, LayoutDashboard, LogOut, ScrollText, Users as UsersIcon} from 'lucide-react';
 import Login from './Login.tsx';
 import Overview from './Overview.tsx';
 import ProcessDetail from './ProcessDetail.tsx';
@@ -22,6 +23,16 @@ function useHash() {
   return hash;
 }
 
+const PAGES = [
+  {section: 'Monitor', label: 'Overview', href: '#/', icon: LayoutDashboard},
+  {section: 'Monitor', label: 'Logs', href: '#/logs', icon: ScrollText},
+  {section: 'Monitor', label: 'Errors and profiles', href: '#/errors', icon: Bug},
+  {section: 'Monitor', label: 'Alerts and uptime', href: '#/alerts', icon: Bell},
+  {section: 'Settings', label: 'Server keys', href: '#/keys', icon: KeyRound},
+  {section: 'Settings', label: 'Users', href: '#/users', icon: UsersIcon},
+  {section: 'Settings', label: 'Agent access (MCP)', href: '#/tokens', icon: Bot},
+];
+
 type Me = {name: string; role: 'admin' | 'viewer'};
 
 export default function App() {
@@ -36,33 +47,36 @@ export default function App() {
     fetch('/api/me').then(async r => (r.ok ? setMe(await r.json()) : signedOut()));
   }, [isSignedOut, signedOut]);
 
+  const page = PAGES.find(p => p.href === hash);
+  useEffect(() => {
+    document.title = server ? 'Process · Procpulse' : page && page.href !== '#/' ? `${page.label} · Procpulse` : 'Procpulse';
+  }, [page, server]);
+
   if (isSignedOut) return <Login onSignedIn={() => setSignedOut(false)} />;
 
   const isAdmin = me?.role === 'admin';
   const signOut = () => fetch('/api/logout', {method: 'POST'}).then(signedOut);
-  const item = (label: string, href: string) => <SideNavItem label={label} href={href} isSelected={(hash || '#/') === href} />;
+  // A process page belongs to the overview it was opened from.
+  const current = server ? '#/' : hash || '#/';
+  const items = (section: string) =>
+    PAGES.filter(p => p.section === section).map(p => <SideNavItem key={p.href} label={p.label} href={p.href} icon={<Icon icon={p.icon} />} isSelected={current === p.href} />);
 
   return (
     <AppShell
       sideNav={
-        <SideNav header={<SideNavHeading heading="Procpulse" subheading={me?.name} />} footer={<Button label="Sign out" variant="ghost" onClick={signOut} />}>
+        <SideNav header={<SideNavHeading heading="Procpulse" subheading={me?.name} />} footer={<SideNavItem label="Sign out" icon={<Icon icon={LogOut} />} onClick={signOut} />}>
           <SideNavSection title="Monitor">
-            {item('Overview', '#/')}
-            {item('Logs', '#/logs')}
-            {item('Errors and profiles', '#/errors')}
-            {item('Alerts and uptime', '#/alerts')}
+            {items('Monitor')}
           </SideNavSection>
           {isAdmin && (
             <SideNavSection title="Settings">
-              {item('Server keys', '#/keys')}
-              {item('Users', '#/users')}
-              {item('Agent access (MCP)', '#/tokens')}
+              {items('Settings')}
             </SideNavSection>
           )}
         </SideNav>
       }>
       {server ? (
-        <ProcessDetail server={decodeURIComponent(server)} id={Number(id)} isAdmin={isAdmin} onSignedOut={signedOut} />
+        <ProcessDetail key={`${server}/${id}`} server={decodeURIComponent(server)} id={Number(id)} isAdmin={isAdmin} onSignedOut={signedOut} />
       ) : hash === '#/logs' ? (
         <Logs onSignedOut={signedOut} />
       ) : hash === '#/errors' ? (

@@ -2,20 +2,22 @@ import {useState} from 'react';
 import {HStack, VStack} from '@astryxdesign/core/Stack';
 import {Button} from '@astryxdesign/core/Button';
 import {Banner} from '@astryxdesign/core/Banner';
+import {DropdownMenu} from '@astryxdesign/core/DropdownMenu';
+import {useConfirm} from './useConfirm.tsx';
 import {send} from './api.ts';
 import type {Process} from './format.ts';
 
 export default function Controls({server, process, hasHelper}: {server: string; process: Process; hasHelper: boolean}) {
   const [busy, setBusy] = useState('');
   const [outcome, setOutcome] = useState<{ok: boolean; message: string}>();
-  const target = {server, id: process.id};
+  const {ask, dialog} = useConfirm();
+  const {id, name} = process;
 
-  const run = async (label: string, path: string, body: object, question?: string) => {
-    if (question && !confirm(question)) return;
+  const run = async (label: string, path: string, body: object) => {
     setBusy(label);
     setOutcome(undefined);
     try {
-      const result = await send('POST', path, {...target, ...body});
+      const result = await send('POST', path, {server, id, ...body});
       const detail = typeof result.data === 'string' ? result.data : result.data === undefined ? '' : JSON.stringify(result.data);
       setOutcome({ok: result.ok, message: result.ok ? `${label}: ${result.message || detail || 'done'}` : `${label} failed: ${result.message ?? 'PM2 refused'}`});
     } catch (e) {
@@ -23,32 +25,47 @@ export default function Controls({server, process, hasHelper}: {server: string; 
     }
     setBusy('');
   };
-  const control = (label: string, action: string, question?: string, needsHelper = false) => (
-    <Button
-      label={label}
-      variant={action === 'delete' ? 'destructive' : 'secondary'}
-      isDisabled={Boolean(busy) || (needsHelper && !hasHelper)}
-      onClick={() => run(label, '/api/control', {action}, question)}
-    />
-  );
-  const stopped = process.status !== 'online';
+  const control = (label: string, action: string) => run(label, '/api/control', {action});
+  const profile = (label: string, type: string) => run(label, '/api/profile', {type});
+  const isBusy = Boolean(busy);
 
   return (
     <VStack gap={2}>
       <HStack gap={2} wrap="wrap">
-        {stopped ? control('Start', 'start') : control('Restart', 'restart', `Restart ${process.name}?`)}
-        {control('Reload', 'reload', `Reload ${process.name}?`)}
-        {control('Reset counters', 'reset')}
-        {control('Stop', 'stop', `Stop ${process.name}? It stays down until started.`, true)}
-        {control('Delete', 'delete', `Delete ${process.name} from PM2? This cannot be undone from here.`, true)}
-        <Button label="CPU profile (10s)" variant="ghost" isDisabled={Boolean(busy)} onClick={() => run('CPU profile', '/api/profile', {type: 'cpu'})} />
-        <Button label="Heap profile (10s)" variant="ghost" isDisabled={Boolean(busy)} onClick={() => run('Heap profile', '/api/profile', {type: 'heap'})} />
-        {process.actions.map(name => (
-          <Button key={name} label={name} variant="ghost" isDisabled={Boolean(busy)} onClick={() => run(name, '/api/action', {name}, `Run ${name} on ${process.name}?`)} />
-        ))}
+        {process.status === 'online' ? (
+          <Button label="Restart" variant="primary" isDisabled={isBusy} isLoading={busy === 'Restart'}
+            onClick={() => ask({title: `Restart ${name}?`, description: 'It is briefly unavailable while it starts again.', actionLabel: 'Restart', isDestructive: false, onConfirm: () => control('Restart', 'restart')})} />
+        ) : (
+          <Button label="Start" variant="primary" isDisabled={isBusy} isLoading={busy === 'Start'} onClick={() => control('Start', 'start')} />
+        )}
+        <Button label="Reload" variant="secondary" isDisabled={isBusy} isLoading={busy === 'Reload'}
+          onClick={() => ask({title: `Reload ${name}?`, description: 'Cluster apps reload one instance at a time. Fork apps restart.', actionLabel: 'Reload', isDestructive: false, onConfirm: () => control('Reload', 'reload')})} />
+        <Button label="Stop" variant="secondary" isDisabled={isBusy || !hasHelper} isLoading={busy === 'Stop'}
+          onClick={() => ask({title: `Stop ${name}?`, description: 'It stays down until someone starts it.', actionLabel: 'Stop', onConfirm: () => control('Stop', 'stop')})} />
+        {process.actions.length > 0 && (
+          <DropdownMenu
+            button={{label: 'Run action', variant: 'secondary', isDisabled: isBusy}}
+            items={process.actions.map(action => ({
+              label: action,
+              onClick: () => ask({title: `Run "${action}"?`, description: `This runs inside ${name} on ${server}.`, actionLabel: 'Run', isDestructive: false, onConfirm: () => run(action, '/api/action', {name: action})}),
+            }))}
+          />
+        )}
+        <DropdownMenu
+          button={{label: 'More', variant: 'secondary', isDisabled: isBusy}}
+          items={[
+            {label: 'Record CPU profile', description: '10 seconds', onClick: () => profile('CPU profile', 'cpu')},
+            {label: 'Record heap profile', description: '10 seconds', onClick: () => profile('Heap profile', 'heap')},
+            {label: 'Reset restart counter', onClick: () => control('Reset counters', 'reset')},
+            {type: 'divider'},
+            {label: 'Delete from PM2', variant: 'destructive', isDisabled: !hasHelper, onClick: () => ask({title: `Delete ${name}?`, description: 'It stops and leaves the PM2 list. You can only add it back on the server.', actionLabel: 'Delete', onConfirm: () => control('Delete', 'delete')})},
+          ]}
+        />
       </HStack>
       {!hasHelper && <Banner status="info" title="Stop, delete and PM2 settings need the Procpulse helper on this server. See Server keys for the command." />}
+      {busy.endsWith('profile') && <Banner status="info" title={`Recording ${busy}, about 10 seconds. It will be listed under Errors and profiles.`} />}
       {outcome && <Banner status={outcome.ok ? 'success' : 'error'} title={outcome.message} />}
+      {dialog}
     </VStack>
   );
 }

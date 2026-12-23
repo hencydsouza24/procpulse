@@ -14,7 +14,10 @@ export type MonitorEvent = {
 };
 
 export const bytes = (value?: number) =>
-  value === undefined ? '-' : value >= 1073741824 ? `${(value / 1073741824).toFixed(1)} GB` : `${Math.round(value / 1048576)} MB`;
+  value === undefined ? '-'
+  : value >= 1073741824 ? `${(value / 1073741824).toFixed(1)} GB`
+  : value >= 1048576 || value === 0 ? `${Math.round(value / 1048576)} MB`
+  : `${Math.max(1, Math.round(value / 1024))} KB`;
 
 export function duration(seconds?: number) {
   if (seconds === undefined || seconds < 0) return '-';

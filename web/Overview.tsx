@@ -13,6 +13,7 @@ import {useMediaQuery} from '@astryxdesign/core/hooks';
 import {Sparkline} from './Chart.tsx';
 import Events from './Events.tsx';
 import Trends from './Trends.tsx';
+import Empty from './Empty.tsx';
 import {usePoll} from './usePoll.ts';
 import {bytes, duration, uptime, processHref, type Server, type MonitorEvent} from './format.ts';
 
@@ -40,7 +41,7 @@ const columns: TableColumn<Row>[] = [
   {key: 'uptime', header: 'Uptime', align: 'end', width: pixel(95), renderCell: row => <Text>{uptime(row)}</Text>},
 ];
 
-function ServerCard({server}: {server: Server}) {
+function ServerCard({server, columns}: {server: Server; columns: number}) {
   const {load, totalMemory, uptime: up, nodeVersion, pm2Version, platform} = server.server;
   const used = server.processes.reduce((sum, p) => sum + p.memory, 0);
   return (
@@ -51,7 +52,7 @@ function ServerCard({server}: {server: Server}) {
           <Heading level={2}>{server.name}</Heading>
           {!server.online && <Text color="secondary">offline</Text>}
         </HStack>
-        <MetadataList columns={2}>
+        <MetadataList columns={columns}>
           <MetadataListItem label="Load 1/5/15m">{load?.map(n => n.toFixed(2)).join(' · ') ?? '-'}</MetadataListItem>
           <MetadataListItem label="Uptime">{duration(up)}</MetadataListItem>
           <MetadataListItem label="Memory total">{bytes(totalMemory)}</MetadataListItem>
@@ -74,11 +75,15 @@ function ServerCard({server}: {server: Server}) {
 }
 
 export default function Overview({isAdmin, onSignedOut}: {isAdmin: boolean; onSignedOut: () => void}) {
-  const {data: servers = [], error} = usePoll<Server[]>('/api/servers', onSignedOut);
-  const {data: events = []} = usePoll<MonitorEvent[]>('/api/events', onSignedOut);
+  const {data, error} = usePoll<Server[]>('/api/servers', onSignedOut);
+  const {data: events} = usePoll<MonitorEvent[]>('/api/events', onSignedOut);
+  const servers = data ?? [];
   const rows: Row[] = servers.flatMap(server =>
     server.processes.map(p => ({...p, key: `${server.name}:${p.id}`, server: server.name, state: server.online ? p.status : 'server offline'})),
   );
+  // Anything that is not running comes first; the rest keeps its order.
+  rows.sort((a, b) => Number(a.state === 'online') - Number(b.state === 'online'));
+  const online = rows.filter(r => r.state === 'online').length;
 
   const isNarrow = useMediaQuery('(max-width: 900px)');
   // Beside the side menu, the full table and the events panel only fit together from 1600px.
@@ -98,12 +103,24 @@ export default function Overview({isAdmin, onSignedOut}: {isAdmin: boolean; onSi
       content={
         <LayoutContent role="main" padding={4}>
           <VStack gap={4}>
+            <VStack gap={1}>
+              <Heading level={1}>Overview</Heading>
+              {data && (
+                <Text color="secondary">
+                  {online === rows.length ? `All ${rows.length} processes online` : `${rows.length - online} of ${rows.length} processes not online`} · {servers.length} {servers.length === 1 ? 'server' : 'servers'}
+                </Text>
+              )}
+            </VStack>
             {error && <Banner status="error" title={error} />}
-            {!error && !servers.length && <Banner status="info" title="No server connected yet. Create a key under Server keys, then run the command shown there." />}
-            <Grid columns={{minWidth: 320}} gap={3}>
-              {servers.map(server => <ServerCard key={server.name} server={server} />)}
-            </Grid>
-            <Table<Row> data={rows} columns={[...shown, manage]} idKey="key" density="compact" dividers="rows" hasHover />
+            {data && !servers.length && <Banner status="info" title="No server connected yet. Create a key under Server keys, then run the command shown there." />}
+            {servers.length === 1 ? (
+              <ServerCard server={servers[0]} columns={isNarrow ? 2 : 5} />
+            ) : (
+              <Grid columns={{minWidth: 320}} gap={3}>
+                {servers.map(server => <ServerCard key={server.name} server={server} columns={2} />)}
+              </Grid>
+            )}
+            <Table<Row> data={rows} columns={[...shown, manage]} idKey="key" density="compact" dividers="rows" hasHover emptyState={<Empty isLoading={!data} title="No processes yet" description="They appear once a server connects." />} />
             <Trends onSignedOut={onSignedOut} />
             {!hasPanel && <Events events={events} />}
           </VStack>

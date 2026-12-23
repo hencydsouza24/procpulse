@@ -1,6 +1,8 @@
 import {useState} from 'react';
 import {Layout, LayoutContent} from '@astryxdesign/core/Layout';
-import {Selector} from '@astryxdesign/core/Selector';
+import {TabList, Tab} from '@astryxdesign/core/TabList';
+import {Skeleton} from '@astryxdesign/core/Skeleton';
+import {useMediaQuery} from '@astryxdesign/core/hooks';
 import {VStack, HStack} from '@astryxdesign/core/Stack';
 import {Grid} from '@astryxdesign/core/Grid';
 import {Card} from '@astryxdesign/core/Card';
@@ -10,6 +12,7 @@ import {Link} from '@astryxdesign/core/Link';
 import {Banner} from '@astryxdesign/core/Banner';
 import {MetadataList, MetadataListItem} from '@astryxdesign/core/MetadataList';
 import {Chart} from './Chart.tsx';
+import RangeControl from './RangeControl.tsx';
 import Events from './Events.tsx';
 import Controls from './Controls.tsx';
 import ProcessSettings from './ProcessSettings.tsx';
@@ -25,12 +28,14 @@ const units: Record<string, string> = {'Heap Size': ' MiB', 'Used Heap Size': ' 
 
 export default function ProcessDetail({server, id, isAdmin, onSignedOut}: {server: string; id: number; isAdmin: boolean; onSignedOut: () => void}) {
   const [range, setRange] = useState('1h');
+  const [tab, setTab] = useState('charts');
+  const isNarrow = useMediaQuery('(max-width: 900px)');
   const {data, error} = usePoll<Detail>(`/api/process?server=${encodeURIComponent(server)}&id=${id}&range=${range}`, onSignedOut);
   const back = <Link href="#/">Back to overview</Link>;
 
   if (!data) {
     return (
-      <Layout content={<LayoutContent role="main" padding={4}><VStack gap={3}>{back}<Text>{error || 'Loading…'}</Text></VStack></LayoutContent>} />
+      <Layout content={<LayoutContent role="main" padding={4}><VStack gap={3}>{back}{error ? <Text>{error}</Text> : <Skeleton height={320} />}</VStack></LayoutContent>} />
     );
   }
 
@@ -41,6 +46,7 @@ export default function ProcessDetail({server, id, isAdmin, onSignedOut}: {serve
       return value === undefined ? [] : [{at: s.at, value}];
     });
   const state = data.online ? p.status : 'server offline';
+  const canConfigure = isAdmin && data.online && data.hasHelper;
   const charts = [
     {title: 'CPU', points: series(s => s.cpu), format: (v: number) => `${v}%`},
     {title: 'Memory', points: series(s => s.memory), format: bytes},
@@ -65,7 +71,7 @@ export default function ProcessDetail({server, id, isAdmin, onSignedOut}: {serve
               <Heading level={1}>{p.name}</Heading>
               <Text color="secondary">{state} on {server}</Text>
             </HStack>
-            <MetadataList columns={3}>
+            <MetadataList columns={isNarrow ? 'single' : 3}>
               <MetadataListItem label="Uptime">{uptime(p)}</MetadataListItem>
               <MetadataListItem label="Restarts">{p.restarts}</MetadataListItem>
               <MetadataListItem label="PM2 id">{p.id}</MetadataListItem>
@@ -74,15 +80,23 @@ export default function ProcessDetail({server, id, isAdmin, onSignedOut}: {serve
               <MetadataListItem label="Interpreter">{p.interpreter}</MetadataListItem>
             </MetadataList>
             {isAdmin && data.online && <Controls server={server} process={p} hasHelper={data.hasHelper} />}
-            {isAdmin && data.online && data.hasHelper && <ProcessSettings key={`${server}/${id}`} server={server} id={id} name={p.name} />}
-            <HStack gap={3}>
-              <Selector label="History" options={['1h', '24h', '7d', '30d']} value={range} onChange={v => setRange(v ?? '1h')} />
-            </HStack>
-            <Grid columns={{minWidth: 300}} gap={3}>
-              {charts.map(chart => <Card key={chart.title}><Chart {...chart} /></Card>)}
-            </Grid>
-            <LogView server={server} id={id} onSignedOut={onSignedOut} />
-            <Events events={data.events} hasStacks />
+            <TabList value={tab} onChange={setTab} hasDivider>
+              <Tab value="charts" label="Charts" />
+              <Tab value="logs" label="Logs" />
+              <Tab value="events" label="Events" />
+              {canConfigure ? <Tab value="settings" label="Settings" /> : null}
+            </TabList>
+            {tab === 'charts' && (
+              <VStack gap={3}>
+                <HStack><RangeControl value={range} onChange={setRange} /></HStack>
+                <Grid columns={{minWidth: 300}} gap={3}>
+                  {charts.map(chart => <Card key={chart.title}><Chart {...chart} /></Card>)}
+                </Grid>
+              </VStack>
+            )}
+            {tab === 'logs' && <LogView server={server} id={id} onSignedOut={onSignedOut} />}
+            {tab === 'events' && <Events events={data.events} hasStacks />}
+            {tab === 'settings' && canConfigure && <ProcessSettings server={server} id={id} name={p.name} />}
           </VStack>
         </LayoutContent>
       }
