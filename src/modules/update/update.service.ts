@@ -1,5 +1,5 @@
 // Tells admins when a newer Procpulse is released. The server asks, so browsers never contact GitHub.
-import packageJson from '../package.json' with { type: 'json' }
+import packageJson from '../../../package.json' with { type: 'json' }
 
 export const RELEASES_URL = 'https://api.github.com/repos/hencydsouza24/procpulse/releases/latest'
 const EVERY_MS = 6 * 60 * 60 * 1000
@@ -28,3 +28,4 @@ export function createUpdates(url?: string) {
   const timer = url ? setInterval(check, EVERY_MS) : undefined
   return { version: () => ({ current, latest }), close: () => clearInterval(timer) }
 }
+export type Updates = ReturnType<typeof createUpdates>

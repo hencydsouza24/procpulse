@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { openStore } from '../src/store.ts'
+import { openStore } from '../src/modules/store/store.service.ts'
 import { connected, eventually, peer } from './helpers.ts'
 
 test('history is thinned to a chart-sized number of points', t => {

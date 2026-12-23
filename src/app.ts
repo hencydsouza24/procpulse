@@ -1,0 +1,110 @@
+// Builds every module and starts the server.
+import { createHash } from 'node:crypto'
+import { createServer } from 'node:http'
+import { extname } from 'node:path'
+import { createAgentGateway } from './modules/agent/agent.gateway.ts'
+import { createAlerts } from './modules/alert/alert.service.ts'
+import { createAuthController } from './modules/auth/auth.controller.ts'
+import { createAuthService } from './modules/auth/auth.service.ts'
+import { createOidc, type OidcOptions } from './modules/auth/oidc.service.ts'
+import { createChecks } from './modules/check/check.service.ts'
+import { createDashboardController } from './modules/dashboard/dashboard.controller.ts'
+import { createDashboardService } from './modules/dashboard/dashboard.service.ts'
+import { loadAssets } from './modules/http/assets.ts'
+import { createRouter, sendJson } from './modules/http/router.ts'
+import { createKeyController } from './modules/key/key.controller.ts'
+import { createKeyService } from './modules/key/key.service.ts'
+import { createMcp } from './modules/mcp/mcp.service.ts'
+import { createMonitorController } from './modules/monitor/monitor.controller.ts'
+import { createMonitor } from './modules/monitor/monitor.service.ts'
+import { createNotifier, type SmtpOptions } from './modules/notification/notification.service.ts'
+import { createWatchController } from './modules/notification/watch.controller.ts'
+import { createStoreController } from './modules/store/store.controller.ts'
+import { openStore } from './modules/store/store.service.ts'
+import { createTokenController } from './modules/token/token.controller.ts'
+import { createTokenService } from './modules/token/token.service.ts'
+import { createUpdates } from './modules/update/update.service.ts'
+import { createUserController } from './modules/user/user.controller.ts'
+import { openUsers } from './modules/user/user.service.ts'
+import { apiRoutes, publicRoutes, type Controllers } from './routes/index.ts'
+
+export type Options = {
+  publicKey: string; secretKey: string; dbPath: string; port: number
+  host?: string; publicUrl?: string; oidc?: OidcOptions; retentionDays?: number; smtp?: SmtpOptions
+  /** Where to look for new releases; leave out to never ask. */
+  releasesUrl?: string
+  /** Only tests change this. */
+  pagerDutyUrl?: string
+}
+
+export async function start(opts: Options) {
+  if (opts.oidc && !opts.publicUrl) throw new Error('OIDC needs the public URL, to build the redirect address')
+  const assets = loadAssets()
+  const helper = assets.get('/helper.mjs')
+
+  const users = openUsers(opts.dbPath)
+  const store = openStore(opts.dbPath, { retentionDays: opts.retentionDays })
+  const monitor = createMonitor(store, helper && createHash('sha256').update(helper.body).digest('hex'))
+  const notifier = createNotifier(store, opts.smtp, opts.pagerDutyUrl)
+  const alerts = createAlerts(store, monitor, notifier)
+  const checks = createChecks(store, notifier)
+  const keys = createKeyService(store, opts)
+  const tokens = createTokenService(store)
+  const mcp = createMcp(store, monitor, tokens)
+  const updates = createUpdates(opts.releasesUrl)
+  const auth = createAuthService(users)
+  const oidc = opts.oidc && createOidc(opts.oidc, opts.publicUrl!.replace(/\/$/, '') + '/api/oidc/callback')
+
+  const http = createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url ?? '/', 'http://localhost')
+      const path = url.pathname
+      if (path === '/mcp') return await mcp.handle(req, res)
+      if (await route(req, res, url)) return
+      // Page addresses belong to the UI's router; anything that looks like a file must exist.
+      const isPage = !path.startsWith('/assets/') && !extname(path)
+      const asset = req.method === 'GET' && assets.get(isPage ? '/index.html' : path)
+      if (asset) return void res.writeHead(200, { 'content-type': asset.type }).end(asset.body)
+      sendJson(res, 404, { msg: 'not found' })
+    } catch (error) {
+      console.error(error)
+      if (!res.headersSent) sendJson(res, 500, { msg: 'something went wrong' })
+      else res.end()
+    }
+  })
+  const gateway = createAgentGateway(http, keys, monitor)
+
+  const controllers: Controllers = {
+    auth: createAuthController({ auth, users, oidc, isHttps: Boolean(opts.publicUrl?.startsWith('https:')) }),
+    user: createUserController(users, auth, oidc),
+    key: createKeyController(keys, gateway, opts.publicUrl),
+    token: createTokenController(tokens),
+    monitor: createMonitorController(monitor),
+    store: createStoreController(store),
+    dashboard: createDashboardController(createDashboardService(store)),
+    alert: createWatchController(alerts.rules),
+    check: createWatchController(checks.checks),
+    checks, notifier, updates, hasSso: Boolean(oidc),
+  }
+  const route = createRouter({ open: publicRoutes(controllers), api: apiRoutes(controllers), currentUser: auth.currentUser })
+
+  await new Promise<void>(resolve => http.listen(opts.port, opts.host ?? '127.0.0.1', resolve))
+
+  return {
+    port: (http.address() as { port: number }).port,
+    async close() {
+      gateway.close()
+      await mcp.close()
+      alerts.close()
+      checks.close()
+      updates.close()
+      await new Promise<void>(resolve => {
+        http.closeAllConnections()
+        http.close(() => resolve())
+      })
+      // Socket close handlers run a moment later; they touch only memory.
+      store.close()
+      users.close()
+    },
+  }
+}

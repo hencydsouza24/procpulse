@@ -1,6 +1,6 @@
 // Connected servers: what they report, and the commands sent back to them.
 import jsonPatch from 'fast-json-patch'
-import type { Metrics, Store, Event } from './store.ts'
+import type { Metrics, Store, Event } from '../store/store.service.ts'
 
 export type Send = (message: unknown) => void
 export type Host = { cpu: number; memoryUsed: number; memoryTotal: number; diskUsed: number; diskTotal: number }
@@ -137,7 +137,15 @@ export function createMonitor(store: Store, helperHash?: string) {
   }
 
   return {
-    record,
+    /** Runs what someone asked for and leaves a trace of who did it. */
+    async audited(who: string, name: string, processId: number, what: string, run: () => Result | Promise<Result>): Promise<Result> {
+      // Looked up first, because a deleted process has no name afterwards.
+      const s = servers.get(name)
+      const process = (s && processes(s).find(p => p.id === processId)?.name) ?? 'unknown'
+      const result = await run()
+      record({ at: Date.now(), server: name, process, processId, type: 'action', message: `${what} by ${who}: ${result.ok ? 'done' : 'failed, ' + (result.message ?? 'PM2 refused')}` })
+      return result
+    },
     settings: (name: string, processId: number) => viaHelper(name, processId, 'settings'),
     configure: (name: string, processId: number, settings: unknown) => viaHelper(name, processId, 'configure', settings),
     agent(name: string, send: Send) {

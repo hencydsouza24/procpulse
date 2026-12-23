@@ -4,7 +4,7 @@
   "description": "Self-hosted PM2 monitoring dashboard",
   "scripts": {
     "test": "node --test test/*.test.ts",
-    "start": "node src/main.ts",
+    "start": "node src/index.ts",
     "build": "vite build web",
     "typecheck": "tsc && tsc -p web",
     "user": "node src/user.ts"

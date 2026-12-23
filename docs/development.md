@@ -32,13 +32,13 @@ npx pm2 unlink && npx pm2 kill
 
 | Path | Contents |
 |---|---|
-| `src/server.ts` | HTTP, websocket, login |
-| `src/monitor.ts` | What is known about servers, processes and events |
-| `src/users.ts`, `src/user.ts` | User store and command |
-| `src/store.ts` | SQLite history, events, logs, profiles |
-| `src/alerts.ts`, `src/mcp.ts`, `src/admin.ts` | Alerts and checks, MCP and tokens, server keys and users |
+| `src/app.ts`, `src/index.ts` | Builds every module and starts the server |
+| `src/config/` | Everything read from the environment |
+| `src/routes/index.ts` | Every API address, and who may use it |
+| `src/modules/<feature>/` | One folder per feature: `*.service.ts` does the work, `*.controller.ts` answers requests |
+| `src/modules/monitor/`, `src/modules/store/` | What servers report now, and the SQLite history of it |
+| `src/user.ts` | Command that adds a user |
 | `public/helper.mjs` | Helper run on monitored servers |
-| `src/dashboards.ts`, `src/updates.ts` | Saved dashboards, new release check |
 | `web/api/` | Requests: one hook per read (`queries.ts`) and per change (`mutations.ts`) |
 | `web/pages/` | One file per address, listed in `web/router.tsx` |
 | `web/components/` | Atoms, molecules, organisms and templates, built on [Astryx](https://github.com/meta/astryx) |

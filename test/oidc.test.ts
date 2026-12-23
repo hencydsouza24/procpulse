@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
-import { start } from '../src/server.ts'
+import { start } from '../src/app.ts'
 
 // A stand-in identity provider: discovery, token and userinfo, which is all the code flow calls.
 async function provider(t: any, email: string) {

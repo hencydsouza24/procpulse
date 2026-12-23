@@ -1,6 +1,6 @@
 // Sign-in through an OpenID Connect provider: code flow with PKCE, roles from an email allowlist.
 import * as client from 'openid-client'
-import type { Role, User } from './users.ts'
+import type { Role, User } from '../user/user.service.ts'
 
 export type OidcOptions = { issuer: string; clientId: string; clientSecret: string; admins: string[]; viewers: string[] }
 
@@ -66,3 +66,4 @@ export function createOidc(opts: OidcOptions, redirectUri: string) {
     },
   }
 }
+export type Oidc = ReturnType<typeof createOidc>

@@ -1,0 +1,92 @@
+// Every API address in one place. Reading needs a login; changing anything needs an admin, which the router enforces.
+import type { createAuthController } from '../modules/auth/auth.controller.ts'
+import type { createChecks } from '../modules/check/check.service.ts'
+import type { createDashboardController } from '../modules/dashboard/dashboard.controller.ts'
+import { adminOnly, type PublicContext, type Routes } from '../modules/http/router.ts'
+import type { createKeyController } from '../modules/key/key.controller.ts'
+import type { createMonitorController } from '../modules/monitor/monitor.controller.ts'
+import type { Notifier } from '../modules/notification/notification.service.ts'
+import type { createWatchController } from '../modules/notification/watch.controller.ts'
+import type { createStoreController } from '../modules/store/store.controller.ts'
+import type { createTokenController } from '../modules/token/token.controller.ts'
+import type { Updates } from '../modules/update/update.service.ts'
+import type { createUserController } from '../modules/user/user.controller.ts'
+
+type Watch = ReturnType<typeof createWatchController>
+export type Controllers = {
+  auth: ReturnType<typeof createAuthController>
+  user: ReturnType<typeof createUserController>
+  key: ReturnType<typeof createKeyController>
+  token: ReturnType<typeof createTokenController>
+  monitor: ReturnType<typeof createMonitorController>
+  store: ReturnType<typeof createStoreController>
+  dashboard: ReturnType<typeof createDashboardController>
+  alert: Watch
+  check: Watch
+  checks: ReturnType<typeof createChecks>
+  notifier: Notifier
+  updates: Updates
+  hasSso: boolean
+}
+
+const watchRoutes = (path: string, watch: Watch): Routes => ({
+  [`GET ${path}`]: watch.list,
+  [`POST ${path}`]: watch.save,
+  [`DELETE ${path}`]: watch.remove,
+  [`POST ${path}/pause`]: watch.pause,
+  [`POST ${path}/test`]: watch.test,
+})
+
+/** Open to anyone who can reach the server. */
+export const publicRoutes = ({ auth, key, hasSso }: Controllers): Routes<PublicContext> => ({
+  'POST /api/node/verifyPM2': key.verify,
+  'POST /api/login': auth.login,
+  'POST /api/logout': auth.logout,
+  'GET /api/auth': auth.methods,
+  ...(hasSso && {
+    'GET /api/oidc/login': auth.ssoStart,
+    'GET /api/oidc/callback': auth.ssoFinish,
+  }),
+})
+
+export const apiRoutes = ({ auth, user, key, token, monitor, store, dashboard, alert, check, checks, notifier, updates }: Controllers): Routes => ({
+  'GET /api/me': auth.me,
+  'GET /api/version': () => [200, updates.version()],
+
+  'GET /api/users': adminOnly(user.list),
+  'POST /api/users': user.save,
+  'DELETE /api/users': user.remove,
+
+  'GET /api/keys': adminOnly(key.list),
+  'POST /api/keys': key.create,
+  'DELETE /api/keys': key.remove,
+
+  'GET /api/tokens': adminOnly(token.list),
+  'POST /api/tokens': token.create,
+  'DELETE /api/tokens': token.remove,
+
+  'GET /api/servers': monitor.servers,
+  'GET /api/process': monitor.process,
+  'POST /api/control': monitor.control,
+  'GET /api/config': adminOnly(monitor.settings),
+  'POST /api/config': monitor.configure,
+  'POST /api/action': monitor.action,
+  'POST /api/profile': monitor.profile,
+
+  'GET /api/events': store.events,
+  'GET /api/trends': store.trends,
+  'GET /api/issues': store.issues,
+  'GET /api/logs': store.logs,
+  'GET /api/profiles': store.profiles,
+  'GET /api/profile': adminOnly(store.downloadProfile),
+
+  'GET /api/dashboards': dashboard.list,
+  'GET /api/dashboard': dashboard.read,
+  'POST /api/dashboards': dashboard.save,
+  'DELETE /api/dashboards': dashboard.remove,
+
+  ...watchRoutes('/api/alerts', alert),
+  ...watchRoutes('/api/checks', check),
+  'GET /api/check': ({ number, range }) => [200, { points: checks.history(number('id') ?? NaN, range('24h')) }],
+  'GET /api/channels': () => [200, { email: notifier.hasEmail }],
+})

@@ -4,8 +4,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import WebSocket from 'ws'
-import { start, type Options } from '../src/server.ts'
-import { addUser } from '../src/users.ts'
+import { start, type Options } from '../src/app.ts'
+import { addUser } from '../src/modules/user/user.service.ts'
 import fixture from './fixtures/agent.json' with { type: 'json' }
 
 const password = 'correct horse battery'

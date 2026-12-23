@@ -1,6 +1,6 @@
 import { createInterface } from 'node:readline'
 import { Writable } from 'node:stream'
-import { addUser, type Role } from './users.ts'
+import { addUser, type Role } from './modules/user/user.service.ts'
 
 const [name, role] = process.argv.slice(2)
 if (!name || !role) {

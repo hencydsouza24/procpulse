@@ -4,8 +4,8 @@ import WebSocket from 'ws'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { start } from '../src/server.ts'
-import { addUser } from '../src/users.ts'
+import { start } from '../src/app.ts'
+import { addUser } from '../src/modules/user/user.service.ts'
 import fixture from './fixtures/agent.json' with { type: 'json' }
 
 const keys = { publicKey: 'pub', secretKey: 'sec' }

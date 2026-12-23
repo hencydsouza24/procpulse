@@ -19,4 +19,4 @@ USER node
 VOLUME /data
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=3s CMD wget -qO /dev/null http://127.0.0.1:4000/ || exit 1
-CMD ["node", "src/main.ts"]
+CMD ["node", "src/index.ts"]
