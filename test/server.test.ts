@@ -97,3 +97,10 @@ test('wrong password fails, and repeated failures lock the account out', async t
   for (let i = 0; i < 5; i++) assert.equal((await login(url, 'guest', 'wrong password!!')).status, 401)
   assert.equal((await login(url, 'guest')).status, 429)
 })
+
+test('an empty public URL still gives the agent a full websocket address', async t => {
+  const app = await start({ ...keys, dbPath: ':memory:', publicUrl: '', port: 0 })
+  t.after(() => app.close())
+  const body: any = await (await verify(`http://127.0.0.1:${app.port}`, 'sec')).json()
+  assert.equal(body.endpoints.ws, `ws://127.0.0.1:${app.port}/agent`)
+})

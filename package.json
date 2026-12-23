@@ -14,21 +14,21 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "fast-json-patch": "^3.2.0",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
     "@astryxdesign/cli": "^0.7.33",
     "@astryxdesign/core": "^0.7.33",
     "@astryxdesign/theme-neutral": "^0.7.33",
     "@stylexjs/stylex": "^0.19.2",
-    "fast-json-patch": "^3.2.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "ws": "^8.23.4"
-  },
-  "devDependencies": {
     "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/ws": "^8.18.2",
     "pm2": "^7.1.4",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.5"
   },

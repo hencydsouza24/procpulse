@@ -1,0 +1,31 @@
+services:
+  procpulse:
+    image: ${PROCPULSE_IMAGE:-procpulse:local}
+    build: .
+    restart: unless-stopped
+    environment:
+      PROCPULSE_PUBLIC_KEY: ${PROCPULSE_PUBLIC_KEY:?set it in .env}
+      PROCPULSE_SECRET_KEY: ${PROCPULSE_SECRET_KEY:?set it in .env}
+      PROCPULSE_PUBLIC_URL: ${PROCPULSE_PUBLIC_URL:-}
+    ports:
+      - 127.0.0.1:${PROCPULSE_PORT:-4000}:4000
+    volumes:
+      - procpulse-data:/data
+
+  # HTTPS with automatic certificates: docker compose --profile https up -d
+  caddy:
+    image: caddy:2-alpine
+    profiles: [https]
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${PROCPULSE_DOMAIN:-localhost} --to procpulse:4000
+    ports:
+      - 80:80
+      - 443:443
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  procpulse-data:
+  caddy-data:
+  caddy-config:

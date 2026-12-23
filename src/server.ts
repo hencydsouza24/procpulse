@@ -81,7 +81,7 @@ export async function start(opts: Options) {
     if (route === 'POST /api/node/verifyPM2') {
       const data = await readJson(req)
       if (!authorized(data?.public_id, data?.private_id)) return reply(401, { msg: 'unknown key' })
-      const base = opts.publicUrl ?? `http://${req.headers.host}`
+      const base = opts.publicUrl || `http://${req.headers.host}`
       return reply(200, { active: true, endpoints: { ws: base.replace(/^http/, 'ws') + '/agent' } })
     }
     if (route === 'POST /api/login') {
