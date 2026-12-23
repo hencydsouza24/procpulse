@@ -51,6 +51,13 @@ export const useLogs = (query: LogQuery) => useGet<LogLine[]>('logs', '/logs', q
 export const useIssues = () => useGet<Issue[]>('issues', '/issues');
 export const useProfiles = () => useGet<Profile[]>('profiles', '/profiles');
 
+/** The file itself, as text. It never changes once recorded. */
+export const useProfileFile = (id: number) => useQuery({
+  queryKey: ['profile', id],
+  queryFn: async () => (await client.get<string>('/profile', {params: {id}, responseType: 'text', transformResponse: (text, _, status) => (status === 200 ? text : JSON.parse(text))})).data,
+  staleTime: Infinity,
+});
+
 export const useRules = () => useGet<Rule[]>('alerts', '/alerts');
 export const useChecks = () => useGet<Check[]>('checks', '/checks');
 export const useCheckHistory = (id: number, range: Range) => useGet<CheckHistory>('check', '/check', {id, ...range}, {refetchInterval: SLOW, placeholderData: keepPreviousData});

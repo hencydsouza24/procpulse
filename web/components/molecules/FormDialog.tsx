@@ -1,5 +1,6 @@
 import {useState, type FormEvent, type ReactNode} from 'react';
 import {Dialog, DialogHeader} from '@astryxdesign/core/Dialog';
+import {Layout, LayoutContent, LayoutFooter} from '@astryxdesign/core/Layout';
 import {VStack, HStack} from '@astryxdesign/core/Stack';
 import {Button} from '@astryxdesign/core/Button';
 import {Banner} from '@astryxdesign/core/Banner';
@@ -23,17 +24,27 @@ export default function FormDialog({title, submitLabel, onSubmit, onClose, child
     }
   };
   return (
-    <Dialog isOpen onOpenChange={onClose} purpose="form" width={560} maxHeight="90dvh" padding={0}>
+    <Dialog isOpen onOpenChange={onClose} purpose="form" width={560} maxHeight="90dvh">
       <form onSubmit={submit}>
-        <DialogHeader title={title} onOpenChange={onClose} />
-        <VStack gap={4} paddingInline={4} paddingBlockEnd={4}>
-          {children}
-          {failure && <Banner status="error" title={failure} />}
-          <HStack gap={2} hAlign="end">
-            <Button label="Cancel" variant="secondary" onClick={onClose} />
-            <Button label={submitLabel} type="submit" variant="primary" isLoading={isBusy} />
-          </HStack>
-        </VStack>
+        <Layout
+          header={<DialogHeader title={title} onOpenChange={onClose} />}
+          content={
+            <LayoutContent>
+              <VStack gap={4}>
+                {children}
+                {failure && <Banner status="error" title={failure} />}
+              </VStack>
+            </LayoutContent>
+          }
+          footer={
+            <LayoutFooter>
+              <HStack gap={2} hAlign="end">
+                <Button label="Cancel" variant="secondary" onClick={onClose} />
+                <Button label={submitLabel} type="submit" variant="primary" isLoading={isBusy} />
+              </HStack>
+            </LayoutFooter>
+          }
+        />
       </form>
     </Dialog>
   );

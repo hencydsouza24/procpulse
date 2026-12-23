@@ -50,7 +50,7 @@ With the helper, admins can open the **Settings** tab on a process: memory limit
 ## Other pages
 
 - **Logs:** live tail of every server or one app, newest at the bottom, with search. Scroll up and it holds still until you press **Jump to newest**. To look further back, set **Up to** a date and time or press **Older lines**.
-- **Errors and profiles:** exceptions grouped by message and stack frame; profile downloads.
+- **Errors and profiles:** exceptions grouped by message and stack frame. Admins can open a CPU or heap profile as a flame chart with the slowest functions below it, download it or delete it. Choose a box in the chart to zoom into it.
 - **Dashboards:** your own charts, shared with everyone who can sign in. A chart draws CPU, memory, restarts or a custom metric for up to five apps, from any server, as lines or filled areas.
 - **Alerts and uptime:** see below.
 - A server marked offline keeps showing its last known values.

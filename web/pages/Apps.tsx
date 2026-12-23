@@ -13,13 +13,13 @@ import {appHref, bytes, processHref, versionLabel} from '@/lib/format.ts';
 
 const number = (value: number | undefined, unit = '') => <Text hasTabularNumbers>{value === undefined ? '-' : `${(Math.round(value * 10) / 10).toLocaleString()}${unit}`}</Text>;
 const errors = (period: keyof App['errors'], header: string): TableColumn<App> => ({
-  key: period, header, align: 'end', width: pixel(95),
+  key: period, header, align: 'end', width: pixel(88),
   renderCell: app => app.errors[period] ? <Link href="/errors">{app.errors[period].toLocaleString()}</Link> : <Text color="secondary">0</Text>,
 });
 
 const COLUMNS: TableColumn<App>[] = [
-  {key: 'name', header: 'App', width: proportional(2, {minWidth: 120}), renderCell: app => <Link href={appHref(app.name)}>{app.name}</Link>},
-  {key: 'instances', header: 'Instances', width: proportional(1, {minWidth: 110}), renderCell: app => (
+  {key: 'name', header: 'App', width: proportional(1, {minWidth: 110}), renderCell: app => <Link href={appHref(app.name)}>{app.name}</Link>},
+  {key: 'instances', header: 'Instances', width: proportional(1, {minWidth: 100}), renderCell: app => (
     <HStack gap={2} wrap="wrap">
       {app.instances.map(i => (
         <Link key={`${i.server}/${i.id}`} href={processHref(i.server, i.id)} aria-label={`${i.server} #${i.id}, ${i.status}`}>
@@ -31,14 +31,14 @@ const COLUMNS: TableColumn<App>[] = [
   errors('hour', 'Errors 1h'),
   errors('day', 'Errors 24h'),
   errors('week', 'Errors 7d'),
-  {key: 'latency', header: 'Answer time', align: 'end', width: pixel(110), renderCell: app => number(app.latency, ' ms')},
+  {key: 'latency', header: 'Answer time', align: 'end', width: pixel(102), renderCell: app => number(app.latency, ' ms')},
   {key: 'requests', header: 'Requests/min', align: 'end', width: pixel(115), renderCell: app => number(app.requests)},
-  {key: 'eventLoop', header: 'Loop delay', align: 'end', width: pixel(100), renderCell: app => number(app.eventLoop, ' ms')},
-  {key: 'cpu', header: 'CPU', align: 'end', width: pixel(75), renderCell: app => number(app.cpu, '%')},
-  {key: 'memory', header: 'Memory', align: 'end', width: pixel(90), renderCell: app => <Text hasTabularNumbers>{bytes(app.memory)}</Text>},
+  {key: 'eventLoop', header: 'Loop delay', align: 'end', width: pixel(92), renderCell: app => number(app.eventLoop, ' ms')},
+  {key: 'cpu', header: 'CPU', align: 'end', width: pixel(68), renderCell: app => number(app.cpu, '%')},
+  {key: 'memory', header: 'Memory', align: 'end', width: pixel(82), renderCell: app => <Text hasTabularNumbers>{bytes(app.memory)}</Text>},
   {key: 'versions', header: 'Version', width: proportional(1, {minWidth: 130}), renderCell: app => <Text color="secondary">{app.versions.map(versionLabel).join(', ') || '-'}</Text>},
 ];
-const NARROW = COLUMNS.filter(c => ['name', 'instances', 'day', 'latency'].includes(c.key));
+const NARROW = COLUMNS.filter(c => ['name', 'instances', 'day'].includes(c.key));
 
 export default function Apps() {
   const query = useApps();

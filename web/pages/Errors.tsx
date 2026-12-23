@@ -31,7 +31,7 @@ export default function Errors() {
     {key: 'type', header: 'Kind', width: pixel(80), renderCell: p => <Text>{p.type === 'cpuprofile' ? 'CPU' : 'Heap'}</Text>},
     {key: 'size', header: 'Size', align: 'end', width: pixel(90), renderCell: p => <Text hasTabularNumbers>{bytes(p.size)}</Text>},
     {key: 'at', header: 'Recorded', width: pixel(190), renderCell: p => <Text>{dateTime(p.at)}</Text>},
-    ...(isAdmin ? [{key: 'actions', header: '', align: 'end' as const, width: pixel(120), renderCell: (p: Profile) => <Button label="Download" size="sm" variant="secondary" onClick={() => location.assign(`/api/profile?id=${p.id}`)} />}] : []),
+    ...(isAdmin ? [{key: 'actions', header: '', align: 'end' as const, width: pixel(90), renderCell: (p: Profile) => <Button label="Open" size="sm" variant="secondary" href={`/profiles/${p.id}`} />}] : []),
   ];
 
   return (

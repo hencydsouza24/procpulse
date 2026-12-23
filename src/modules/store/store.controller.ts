@@ -10,6 +10,10 @@ export const createStoreController = (store: Store) => ({
     server: text('server'), pid: number('id'), search: text('q'), after: number('after'), until: number('until'), limit: number('limit') || undefined,
   })],
   profiles: (): Reply => [200, store.profiles()],
+  removeProfile({ body }: Context): Reply {
+    store.removeProfile(Number(body?.id))
+    return [200, {}]
+  },
   downloadProfile({ res, number }: Context): Reply {
     const profile = store.profile(number('id') ?? 0)
     if (!profile) throw new ApiError(404, 'no such profile')

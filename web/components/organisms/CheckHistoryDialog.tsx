@@ -1,5 +1,6 @@
 import {useState} from 'react';
 import {Dialog, DialogHeader} from '@astryxdesign/core/Dialog';
+import {Layout, LayoutContent} from '@astryxdesign/core/Layout';
 import {VStack} from '@astryxdesign/core/Stack';
 import {Text} from '@astryxdesign/core/Text';
 import {Skeleton} from '@astryxdesign/core/Skeleton';
@@ -16,9 +17,8 @@ export default function CheckHistoryDialog({check, onClose}: {check: Check; onCl
   const {data} = useCheckHistory(check.id, range);
   const lastFailure = data?.points.findLast(p => !p.ok);
   return (
-    <Dialog isOpen onOpenChange={onClose} width={720} padding={0}>
-      <DialogHeader title={check.name} subtitle={check.target} onOpenChange={onClose} />
-      <VStack gap={4} paddingInline={4} paddingBlockEnd={4}>
+    <Dialog isOpen onOpenChange={onClose} width={720}>
+      <Layout header={<DialogHeader title={check.name} subtitle={check.target} onOpenChange={onClose} />} content={<LayoutContent><VStack gap={4}>
         <RangeControl value={range} onChange={setRange} />
         {data ? (
           <>
@@ -26,7 +26,7 @@ export default function CheckHistoryDialog({check, onClose}: {check: Check; onCl
             <Text color="secondary">{lastFailure ? `Last failure: ${new Date(lastFailure.at).toLocaleString()}` : 'No failures in this range.'}</Text>
           </>
         ) : <Skeleton height={140} />}
-      </VStack>
+      </VStack></LayoutContent>} />
     </Dialog>
   );
 }

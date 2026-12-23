@@ -15,11 +15,13 @@ const COMMAND_MS = 15_000
 // PM2 stops streaming logs two minutes after it was last asked to.
 const LOG_RENEW_MS = 60_000
 
-function metrics(monitor: Record<string, { value?: unknown }> = {}): Metrics {
+function metrics(monitor: Record<string, { value?: unknown; unit?: unknown }> = {}): Metrics {
   const result: Metrics = {}
   for (const [name, metric] of Object.entries(monitor)) {
     const value = Number(metric?.value)
-    if (Number.isFinite(value)) result[name] = value
+    // PM2 labels its web traffic meters req/min, but they count per second.
+    const scale = (name === 'HTTP' || name === 'HTTPS') && metric.unit === 'req/min' ? 60 : 1
+    if (Number.isFinite(value)) result[name] = Math.round(value * scale * 100) / 100
   }
   return result
 }

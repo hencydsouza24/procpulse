@@ -85,6 +85,7 @@ export const apiRoutes = ({ auth, user, key, token, monitor, app, store, dashboa
   'GET /api/logs': store.logs,
   'GET /api/profiles': store.profiles,
   'GET /api/profile': adminOnly(store.downloadProfile),
+  'DELETE /api/profile': store.removeProfile,
 
   'GET /api/dashboards': dashboard.list,
   'GET /api/dashboard': dashboard.read,

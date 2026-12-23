@@ -31,8 +31,8 @@ export default function AppLayout() {
   const {data: version} = useVersion();
   const signOut = useSignOut();
   const {pathname, search} = useLocation();
-  // A process page belongs to the overview it was opened from.
-  const current = pathname.startsWith('/process/') ? '/' : `/${pathname.split('/')[1]}`;
+  // A process page belongs to the overview it was opened from, a profile to the list it is in.
+  const current = pathname.startsWith('/process/') ? '/' : pathname.startsWith('/profiles/') ? '/errors' : `/${pathname.split('/')[1]}`;
   const page = [...MONITOR, ...SETTINGS].find(p => p.href === current);
   useEffect(() => {
     document.title = page && pathname !== '/' ? `${pathname.startsWith('/process/') ? 'Process' : page.label} · Procpulse` : 'Procpulse';

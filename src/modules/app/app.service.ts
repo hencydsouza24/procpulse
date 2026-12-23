@@ -15,6 +15,7 @@ const total = (values: (number | undefined)[]) => {
 
 export function createAppService(store: Store, monitor: Monitor) {
   const instances = () => monitor.servers().flatMap(s => s.processes.map(p => ({ ...p, server: s.name, status: s.online ? p.status : 'server offline' })))
+    .sort((a, b) => a.server.localeCompare(b.server) || a.id - b.id)
   type Instance = ReturnType<typeof instances>[number]
 
   /** Average answer time, where an instance that serves more requests weighs more. */

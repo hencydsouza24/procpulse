@@ -232,7 +232,9 @@ export function openStore(path: string, { retentionDays = 30, maxLogs = 1_000_00
     addProfile(server: string, process: string, type: string, data: string) {
       insertProfile.run(Date.now(), server, process, type, data)
     },
-    profiles: () => db.prepare('SELECT id, at, server, process, type, LENGTH(data) AS size FROM profiles ORDER BY id DESC LIMIT 100').all(),
+    removeProfile: (id: number) => void db.prepare('DELETE FROM profiles WHERE id = ?').run(id),
+    // OCTET_LENGTH reads only the row's header; LENGTH would load every profile.
+    profiles: () => db.prepare('SELECT id, at, server, process, type, OCTET_LENGTH(data) AS size FROM profiles ORDER BY id DESC LIMIT 100').all(),
     profile: (id: number) => db.prepare('SELECT type, process, data FROM profiles WHERE id = ?').get(id) as { type: string; process: string; data: string } | undefined,
 
     close() {

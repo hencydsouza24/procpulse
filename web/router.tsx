@@ -34,6 +34,7 @@ export const router = createBrowserRouter([
       {path: '/errors', lazy: {Component: async () => (await import('@/pages/Errors.tsx')).default}},
       {path: '/alerts', lazy: {Component: async () => (await import('@/pages/Alerts.tsx')).default}},
       {element: <AdminOnly />, children: [
+        {path: '/profiles/:id', lazy: {Component: async () => (await import('@/pages/ProfileDetail.tsx')).default}},
         {path: '/servers', lazy: {Component: async () => (await import('@/pages/Servers.tsx')).default}},
         {path: '/users', lazy: {Component: async () => (await import('@/pages/Users.tsx')).default}},
         {path: '/tokens', lazy: {Component: async () => (await import('@/pages/Tokens.tsx')).default}},

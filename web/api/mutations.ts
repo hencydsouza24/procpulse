@@ -36,6 +36,7 @@ export const useRemoveServer = () => useSend<{name: string; deleteHistory: boole
 export const useControl = () => useSend<At & {action: string}, Result>('post', '/control', ['servers', 'process', 'events']);
 export const useRunAction = () => useSend<At & {name: string}, Result>('post', '/action', ['events']);
 export const useRecordProfile = () => useSend<At & {type: string}, Result>('post', '/profile', ['events']);
+export const useDeleteProfile = () => useSend<Id>('delete', '/profile', ['profiles']);
 export const useSaveSettings = () => useSend<At & {settings: Partial<Settings>}, Result>('post', '/config', ['process']);
 
 export const useSaveRule = () => useSend<object>('post', '/alerts', ['alerts']);

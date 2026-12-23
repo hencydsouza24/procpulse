@@ -8,7 +8,7 @@ function status(changes: object, metrics: Record<string, number> = {}) {
   const message: any = structuredClone(fixture.status)
   const process = message.payload.data.process[0]
   Object.assign(process, changes)
-  for (const [name, value] of Object.entries(metrics)) process.axm_monitor[name] = { value }
+  for (const [name, value] of Object.entries(metrics)) process.axm_monitor[name] = { value, unit: name === 'HTTP' ? 'req/min' : 'ms' }
   return message
 }
 
@@ -16,16 +16,18 @@ test('one app on two servers is one row, with its instances, traffic and errors 
   const app = await connected(t)
   const second = await peer(t, app.url, { 'x-km-server': 'web-2' })
   const versioning = { branch: 'main', revision: 'a'.repeat(40), unstaged: false, url: 'https://user:hidden-token@git.example.com/api.git' }
-  app.agent.send(status({ cpu: 10, memory: 100, node_env: 'production', versioning }, { HTTP: 30, 'HTTP Mean Latency': 100, 'Event Loop Latency': 1 }))
-  second.send(status({ cpu: 20, memory: 200, node_env: 'production', versioning }, { HTTP: 10, 'HTTP Mean Latency': 20, 'Event Loop Latency': 5 }))
+  app.agent.send(status({ cpu: 10, memory: 100, node_env: 'production', versioning }, { HTTP: 0.5, 'HTTP Mean Latency': 100, 'Event Loop Latency': 1 }))
+  second.send(status({ cpu: 20, memory: 200, node_env: 'production', versioning }, { HTTP: 0.17, 'HTTP Mean Latency': 20, 'Event Loop Latency': 5 }))
   app.agent.send({ ...fixture.exception, payload: { ...fixture.exception.payload, at: Date.now() } })
 
-  const [row, ...others] = await eventually(() => app.read('/api/apps'), a => a[0]?.instances.length === 2 && a[0].requests === 40 && a[0].errors.hour === 1)
+  const [row, ...others] = await eventually(() => app.read('/api/apps'), a => a[0]?.instances.length === 2 && a[0].requests > 0 && a[0].errors.hour === 1)
   assert.equal(others.length, 0)
   assert.equal(row.name, 'probe-app')
   assert.deepEqual(row.instances.map((i: any) => [i.server, i.id, i.status]), [['web-1', 0, 'online'], ['web-2', 0, 'online']])
-  // 30 requests at 100 ms and 10 at 20 ms: the busy instance weighs more.
-  assert.equal(row.latency, 80)
+  // PM2 says 0.5 and 0.17 req/min, but counts per second.
+  assert.equal(row.requests, 40.2)
+  // 30 requests at 100 ms and 10.2 at 20 ms: the busy instance weighs more.
+  assert.equal(Math.round(row.latency), 80)
   assert.deepEqual([row.cpu, row.memory, row.eventLoop], [30, 300, 5])
   assert.deepEqual(row.errors, { hour: 1, day: 1, week: 1 })
   assert.deepEqual(row.environments, ['production'])
