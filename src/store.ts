@@ -9,6 +9,8 @@ export type Event = { at: number; server: string; process: string; processId: nu
 export type LogLine = { id: number; at: number; server: string; process: string; processId: number; stream: string; line: string }
 
 const DAY = 24 * 60 * 60 * 1000
+const MINUTE = 60_000
+const TREND_POINTS = 60
 
 export function openStore(path: string, { retentionDays = 30, maxLogs = 1_000_000 } = {}) {
   const db = new DatabaseSync(path)
@@ -20,10 +22,20 @@ export function openStore(path: string, { retentionDays = 30, maxLogs = 1_000_00
     CREATE INDEX IF NOT EXISTS events_at ON events (at);
     CREATE TABLE IF NOT EXISTS logs (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, server TEXT, process TEXT, pid INTEGER, stream TEXT, line TEXT);
     CREATE INDEX IF NOT EXISTS logs_key ON logs (server, pid, id);
+    -- Per-minute sums, because scanning 30 days of samples takes seconds and blocks the server.
+    CREATE TABLE IF NOT EXISTS process_minutes (at INTEGER, server TEXT, pid INTEGER, name TEXT, cpu REAL, memory REAL, online INTEGER, n INTEGER, PRIMARY KEY (at, server, pid, name)) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS host_minutes (at INTEGER, server TEXT, cpu REAL, memory REAL, disk REAL, n INTEGER, PRIMARY KEY (at, server)) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS log_minutes (at INTEGER, stream TEXT, n INTEGER, PRIMARY KEY (at, stream)) WITHOUT ROWID;
     CREATE TABLE IF NOT EXISTS profiles (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER, server TEXT, process TEXT, type TEXT, data TEXT);
   `)
 
   const insertSample = db.prepare('INSERT INTO samples VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+  const minute = (at: number) => Math.floor(at / MINUTE) * MINUTE
+  const addProcessMinute = db.prepare(`INSERT INTO process_minutes VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+    ON CONFLICT DO UPDATE SET cpu = cpu + excluded.cpu, memory = memory + excluded.memory, online = online + excluded.online, n = n + 1`)
+  const addHostMinute = db.prepare(`INSERT INTO host_minutes VALUES (?, ?, ?, ?, ?, 1)
+    ON CONFLICT DO UPDATE SET cpu = cpu + excluded.cpu, memory = memory + excluded.memory, disk = disk + excluded.disk, n = n + 1`)
+  const addLogMinute = db.prepare('INSERT INTO log_minutes VALUES (?, ?, 1) ON CONFLICT DO UPDATE SET n = n + 1')
   const insertEvent = db.prepare('INSERT INTO events VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
   const insertLog = db.prepare('INSERT INTO logs (at, server, process, pid, stream, line) VALUES (?, ?, ?, ?, ?, ?)')
   const insertProfile = db.prepare('INSERT INTO profiles (at, server, process, type, data) VALUES (?, ?, ?, ?, ?)')
@@ -35,14 +47,17 @@ export function openStore(path: string, { retentionDays = 30, maxLogs = 1_000_00
   const flush = () => {
     if (!queue.length) return
     db.exec('BEGIN')
-    for (const l of queue) insertLog.run(l.at, l.server, l.process, l.processId, l.stream, l.line)
+    for (const l of queue) {
+      insertLog.run(l.at, l.server, l.process, l.processId, l.stream, l.line)
+      addLogMinute.run(minute(l.at), l.stream)
+    }
     db.exec('COMMIT')
     queue = []
   }
 
   const prune = () => {
     const cutoff = Date.now() - retentionDays * DAY
-    for (const table of ['samples', 'events', 'logs', 'profiles']) db.prepare(`DELETE FROM ${table} WHERE at < ?`).run(cutoff)
+    for (const table of ['samples', 'events', 'logs', 'profiles', 'process_minutes', 'host_minutes', 'log_minutes']) db.prepare(`DELETE FROM ${table} WHERE at < ?`).run(cutoff)
     db.prepare('DELETE FROM logs WHERE id <= (SELECT MAX(id) FROM logs) - ?').run(maxLogs)
   }
   prune()
@@ -50,15 +65,71 @@ export function openStore(path: string, { retentionDays = 30, maxLogs = 1_000_00
 
   return {
     db,
-    addSample(server: string, pid: number, name: string, s: Sample) {
+    addSample(server: string, pid: number, name: string, s: Sample, online: boolean) {
       insertSample.run(server, pid, name, s.at, s.cpu, s.memory, s.restarts, JSON.stringify(s.metrics))
+      addProcessMinute.run(minute(s.at), server, pid, name, s.cpu, s.memory, Number(online))
+    },
+    /** Memory and disk are percentages. */
+    addHostSample(server: string, cpu: number, memory: number, disk: number) {
+      addHostMinute.run(minute(Date.now()), server, cpu, memory, disk)
+    },
+    /** Everything over a range, each series the same 60 steps long. null means nothing was reported then. */
+    trends(rangeMs: number) {
+      flush()
+      const bucket = Math.max(MINUTE, Math.floor(rangeMs / TREND_POINTS))
+      const first = Math.floor(Date.now() / bucket) - TREND_POINTS + 1
+      // Without the cast SQLite divides as decimals and nothing is grouped.
+      const step = 'at / CAST(? AS INTEGER) AS step'
+      const rows = (sql: string) => db.prepare(sql).all(bucket, first * bucket) as any[]
+      const series = <T>(empty: T) => Array.from({ length: TREND_POINTS }, () => empty)
+      const round = (v: number) => Math.round(v * 10) / 10
+
+      type Trend = { server: string; id: number; name: string; cpu: (number | null)[]; memory: (number | null)[]; online: (number | null)[]; uptime: number }
+      const processes = new Map<string, Trend & { up: number; seen: number }>()
+      for (const r of rows(`SELECT server, pid, name, ${step}, SUM(cpu) AS cpu, SUM(memory) AS memory, SUM(online) AS online, SUM(n) AS n
+        FROM process_minutes WHERE at >= ? GROUP BY server, name, pid, step ORDER BY server, name, pid`)) {
+        const key = `${r.server}/${r.pid}/${r.name}`
+        const p = processes.get(key) ?? { server: r.server, id: r.pid, name: r.name, cpu: series(null), memory: series(null), online: series(null), uptime: 0, up: 0, seen: 0 } as Trend & { up: number; seen: number }
+        processes.set(key, p)
+        const i = r.step - first
+        p.cpu[i] = round(r.cpu / r.n)
+        p.memory[i] = Math.round(r.memory / r.n)
+        p.online[i] = r.online / r.n
+        p.up += r.online
+        p.seen += r.n
+      }
+      const hosts = new Map<string, { server: string; cpu: (number | null)[]; memory: (number | null)[]; disk: (number | null)[] }>()
+      for (const r of rows(`SELECT server, ${step}, SUM(cpu) / SUM(n) AS cpu, SUM(memory) / SUM(n) AS memory, SUM(disk) / SUM(n) AS disk
+        FROM host_minutes WHERE at >= ? GROUP BY server, step`)) {
+        const h = hosts.get(r.server) ?? { server: r.server, cpu: series(null), memory: series(null), disk: series(null) }
+        hosts.set(r.server, h)
+        for (const field of ['cpu', 'memory', 'disk'] as const) h[field][r.step - first] = round(r[field])
+      }
+      const counts = (sql: string, name: string) => {
+        const result = series(0)
+        for (const r of rows(sql)) if (r.kind === name && result[r.step - first] !== undefined) result[r.step - first] = r.n
+        return result
+      }
+      // PM2 reports 'online' each time an app starts, whether by hand, deploy or crash.
+      const events = `SELECT ${step}, CASE type WHEN 'exception' THEN 'exception' ELSE 'start' END AS kind, COUNT(*) AS n FROM events
+        WHERE at >= ? AND (type = 'exception' OR (type = 'event' AND message = 'online')) GROUP BY step, kind`
+      const logs = `SELECT ${step}, stream AS kind, SUM(n) AS n FROM log_minutes WHERE at >= ? GROUP BY step, kind`
+      return {
+        at: Array.from({ length: TREND_POINTS }, (_, i) => (first + i) * bucket),
+        processes: [...processes.values()].map(({ up, seen, ...p }) => ({ ...p, uptime: up / seen })),
+        hosts: [...hosts.values()],
+        exceptions: counts(events, 'exception'),
+        starts: counts(events, 'start'),
+        out: counts(logs, 'out'),
+        err: counts(logs, 'err'),
+      }
     },
     /** At most about 360 points, however long the range. */
     history(server: string, pid: number, name: string, rangeMs: number): Sample[] {
       const bucket = Math.max(1, Math.floor(rangeMs / 360))
       // SQLite takes the bare column from the row holding MAX(at).
       return db.prepare(`SELECT MAX(at) AS at, ROUND(AVG(cpu), 1) AS cpu, ROUND(AVG(memory)) AS memory, MAX(restarts) AS restarts, metrics
-        FROM samples WHERE server = ? AND pid = ? AND name = ? AND at >= ? GROUP BY at / ? ORDER BY at`)
+        FROM samples WHERE server = ? AND pid = ? AND name = ? AND at >= ? GROUP BY at / CAST(? AS INTEGER) ORDER BY at`)
         .all(server, pid, name, Date.now() - rangeMs, bucket)
         .map((r: any) => ({ ...r, metrics: JSON.parse(r.metrics) }))
     },

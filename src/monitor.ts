@@ -55,7 +55,7 @@ export function createMonitor(store: Store) {
     for (const p of processes(s)) {
       if (at - (s.sampled.get(p.id) ?? 0) < SAMPLE_MS) continue
       s.sampled.set(p.id, at)
-      store.addSample(s.name, p.id, p.name, { at, cpu: p.cpu, memory: p.memory, restarts: p.restarts, metrics: p.metrics })
+      store.addSample(s.name, p.id, p.name, { at, cpu: p.cpu, memory: p.memory, restarts: p.restarts, metrics: p.metrics }, p.status === 'online')
       const recent = s.recent.get(p.id) ?? []
       recent.push({ cpu: p.cpu, memory: p.memory })
       if (recent.length > RECENT) recent.shift()
@@ -163,6 +163,8 @@ export function createMonitor(store: Store) {
           if (message?.type === 'host') {
             const n = (v: unknown) => Number(v) || 0
             s.host = { cpu: n(message.cpu), memoryUsed: n(message.memoryUsed), memoryTotal: n(message.memoryTotal), diskUsed: n(message.diskUsed), diskTotal: n(message.diskTotal) }
+            const share = (used: number, total: number) => (total ? (100 * used) / total : 0)
+            store.addHostSample(name, s.host.cpu, share(s.host.memoryUsed, s.host.memoryTotal), share(s.host.diskUsed, s.host.diskTotal))
           } else if (message?.type === 'result') {
             settle(`${name} helper ${message.id}`, { ok: Boolean(message.ok), message: message.message && String(message.message).slice(0, 300), data: capped(message.data) })
           }

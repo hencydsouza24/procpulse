@@ -184,6 +184,7 @@ export async function start(opts: Options) {
           ])
           case 'GET /api/servers': return reply(200, monitor.servers())
           case 'GET /api/events': return reply(200, store.events())
+          case 'GET /api/trends': return reply(200, store.trends(RANGES[q('range') ?? '1h'] ?? RANGES['1h']))
           case 'GET /api/issues': return reply(200, store.issues())
           case 'GET /api/logs':
             return reply(200, store.logs({ server: q('server'), pid: num('id'), search: q('q'), after: num('after'), until: num('until'), limit: num('limit') || undefined }))

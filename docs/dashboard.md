@@ -4,6 +4,7 @@
 
 - **Server cards:** load averages, uptime, total memory, memory used by your apps, processes online, platform and versions.
 - **Process table:** status, CPU, memory, restarts, uptime, and trend lines for CPU and memory. Click a name for details.
+- **Trends:** over the last hour, day, week or 30 days: up/down strip with uptime, CPU and memory of the busiest apps, server CPU, memory and disk (needs the helper), app starts and exceptions, and log volume. Uptime counts only the time PM2 was reporting; grey means nothing was reported. Trends start when you update to this version.
 - **Events:** restarts, exits and uncaught exceptions, newest first.
 
 ## Process page
