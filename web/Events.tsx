@@ -20,7 +20,7 @@ export default function Events({events, hasStacks = false}: {events: MonitorEven
                 <Link href={processHref(event.server, event.processId)}>{event.process}</Link>
                 <Text type="supporting" color="secondary">{event.server} · {clock(event.at)}</Text>
               </HStack>
-              <Text>{event.type === 'exception' ? event.message : `process ${event.message}`}</Text>
+              <Text>{event.type === 'event' ? `process ${event.message}` : event.message}</Text>
               {hasStacks && event.stack && <CodeBlock code={event.stack} isWrapped width="100%" />}
             </VStack>
           }

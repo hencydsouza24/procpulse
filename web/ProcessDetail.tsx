@@ -1,4 +1,6 @@
+import {useState} from 'react';
 import {Layout, LayoutContent} from '@astryxdesign/core/Layout';
+import {Selector} from '@astryxdesign/core/Selector';
 import {VStack, HStack} from '@astryxdesign/core/Stack';
 import {Grid} from '@astryxdesign/core/Grid';
 import {Card} from '@astryxdesign/core/Card';
@@ -9,17 +11,20 @@ import {Banner} from '@astryxdesign/core/Banner';
 import {MetadataList, MetadataListItem} from '@astryxdesign/core/MetadataList';
 import {Chart} from './Chart.tsx';
 import Events from './Events.tsx';
+import Controls from './Controls.tsx';
+import {LogView} from './Logs.tsx';
 import {usePoll} from './usePoll.ts';
 import {bytes, uptime, type Metrics, type Process, type MonitorEvent} from './format.ts';
 
 type Sample = {at: number; cpu: number; memory: number; restarts: number; metrics: Metrics};
-type Detail = {server: string; online: boolean; process: Process; history: Sample[]; events: MonitorEvent[]};
+type Detail = {server: string; online: boolean; hasHelper: boolean; process: Process; history: Sample[]; events: MonitorEvent[]};
 
 // Units for the metrics PM2 adds on its own; custom metrics show as plain numbers.
 const units: Record<string, string> = {'Heap Size': ' MiB', 'Used Heap Size': ' MiB', 'Heap Usage': '%', 'Event Loop Latency': ' ms', 'Event Loop Latency p95': ' ms'};
 
-export default function ProcessDetail({server, id, onSignedOut}: {server: string; id: number; onSignedOut: () => void}) {
-  const {data, error} = usePoll<Detail>(`/api/process?server=${encodeURIComponent(server)}&id=${id}`, onSignedOut);
+export default function ProcessDetail({server, id, isAdmin, onSignedOut}: {server: string; id: number; isAdmin: boolean; onSignedOut: () => void}) {
+  const [range, setRange] = useState('1h');
+  const {data, error} = usePoll<Detail>(`/api/process?server=${encodeURIComponent(server)}&id=${id}&range=${range}`, onSignedOut);
   const back = <Link href="#/">Back to overview</Link>;
 
   if (!data) {
@@ -67,9 +72,14 @@ export default function ProcessDetail({server, id, onSignedOut}: {server: string
               <MetadataListItem label="Script">{p.script}</MetadataListItem>
               <MetadataListItem label="Interpreter">{p.interpreter}</MetadataListItem>
             </MetadataList>
+            {isAdmin && data.online && <Controls server={server} process={p} hasHelper={data.hasHelper} />}
+            <HStack gap={3}>
+              <Selector label="History" options={['1h', '24h', '7d', '30d']} value={range} onChange={v => setRange(v ?? '1h')} />
+            </HStack>
             <Grid columns={{minWidth: 300}} gap={3}>
               {charts.map(chart => <Card key={chart.title}><Chart {...chart} /></Card>)}
             </Grid>
+            <LogView server={server} id={id} onSignedOut={onSignedOut} />
             <Events events={data.events} hasStacks />
           </VStack>
         </LayoutContent>

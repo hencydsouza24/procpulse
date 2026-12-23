@@ -2,13 +2,14 @@ import { createServer, type IncomingMessage } from 'node:http'
 import { timingSafeEqual, createHash, randomBytes } from 'node:crypto'
 import { readdirSync, readFileSync, existsSync } from 'node:fs'
 import { extname, join } from 'node:path'
-import { WebSocketServer } from 'ws'
+import { WebSocketServer, type WebSocket } from 'ws'
 import { openUsers, type Role } from './users.ts'
-import { openStore, type Event } from './store.ts'
+import { openStore } from './store.ts'
 import { createMonitor, type Result } from './monitor.ts'
 import { createOidc, type OidcOptions } from './oidc.ts'
 import { createAlerts } from './alerts.ts'
 import { createMcp } from './mcp.ts'
+import { createAdmin } from './admin.ts'
 
 export type Options = {
   publicKey: string; secretKey: string; dbPath: string; port: number
@@ -57,18 +58,27 @@ export async function start(opts: Options) {
   const assets = loadAssets()
   const users = openUsers(opts.dbPath)
   const store = openStore(opts.dbPath, { retentionDays: opts.retentionDays })
-  let alerts: ReturnType<typeof createAlerts> | undefined
-  const monitor = createMonitor(store, (event: Event) => alerts?.onEvent(event))
-  alerts = createAlerts(store, monitor)
+  const monitor = createMonitor(store)
+  const alerts = createAlerts(store, monitor)
   const mcp = createMcp(store, monitor)
-  const features = [alerts.api, mcp.api]
 
   // shortcut: sessions and lockouts live in memory, a restart signs everyone out.
   // A role is stored only for provider sign-ins; local users are looked up on each request.
   const sessions = new Map<string, { name: string; expires: number; role?: Role }>()
   const failures = new Map<string, { count: number; until: number }>()
   const secure = opts.publicUrl?.startsWith('https:') ? '; Secure' : ''
-  const authorized = (pub: unknown, sec: unknown) => same(pub, opts.publicKey) && same(sec, opts.secretKey)
+  // Which key each live agent connection used, so revoking a key can cut it off.
+  const connections = new Map<WebSocket, string>()
+  const admin = createAdmin(store, {
+    dbPath: opts.dbPath,
+    users,
+    // Password logins only: provider sessions carry their own role and are not local users.
+    signOut: name => sessions.forEach((s, id) => { if (s.name === name && !s.role) sessions.delete(id) }),
+    disconnect: key => connections.forEach((used, socket) => { if (used === key) socket.terminate() }),
+  })
+  const features = [alerts.api, mcp.api, admin.api]
+  const authorized = (pub: unknown, sec: unknown) =>
+    (same(pub, opts.publicKey) && same(sec, opts.secretKey)) || admin.check(String(pub), String(sec))
 
   const token = (req: IncomingMessage) => /(?:^|;\s*)session=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1] ?? ''
   const currentUser = (req: IncomingMessage) => {
@@ -231,6 +241,8 @@ export async function start(opts: Options) {
   })
 
   wss.on('connection', (socket, req) => {
+    connections.set(socket, String(req.headers['x-km-public']))
+    socket.on('close', () => connections.delete(socket))
     const name = String(req.headers['x-km-server'] || 'unknown')
     const send = (message: unknown) => socket.send(JSON.stringify(message))
     const helper = req.headers['x-procpulse-role'] === 'helper' ? monitor.helper(name, send) : undefined
@@ -256,7 +268,7 @@ export async function start(opts: Options) {
       wss.clients.forEach(c => c.terminate())
       wss.close()
       await mcp.close()
-      alerts!.close()
+      alerts.close()
       await new Promise<void>(resolve => {
         http.closeAllConnections()
         http.close(() => resolve())

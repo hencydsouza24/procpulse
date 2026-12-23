@@ -8,6 +8,7 @@ import {Link} from '@astryxdesign/core/Link';
 import {Banner} from '@astryxdesign/core/Banner';
 import {MetadataList, MetadataListItem} from '@astryxdesign/core/MetadataList';
 import {Table, type TableColumn} from '@astryxdesign/core/Table';
+import {useMediaQuery} from '@astryxdesign/core/hooks';
 import {Sparkline} from './Chart.tsx';
 import Events from './Events.tsx';
 import {usePoll} from './usePoll.ts';
@@ -55,6 +56,13 @@ function ServerCard({server}: {server: Server}) {
           <MetadataListItem label="Processes online">
             {server.processes.filter(p => p.status === 'online').length} of {server.processes.length}
           </MetadataListItem>
+          {server.host && (
+            <>
+              <MetadataListItem label="Server CPU">{server.host.cpu}%</MetadataListItem>
+              <MetadataListItem label="Server memory">{bytes(server.host.memoryUsed)} of {bytes(server.host.memoryTotal)}</MetadataListItem>
+              <MetadataListItem label="Disk">{bytes(server.host.diskUsed)} of {bytes(server.host.diskTotal)}</MetadataListItem>
+            </>
+          )}
           <MetadataListItem label="Runtime">{platform} · Node {nodeVersion} · PM2 {pm2Version}</MetadataListItem>
         </MetadataList>
       </VStack>
@@ -69,6 +77,8 @@ export default function Overview({onSignedOut}: {onSignedOut: () => void}) {
     server.processes.map(p => ({...p, key: `${server.name}:${p.id}`, server: server.name, state: server.online ? p.status : 'server offline'})),
   );
 
+  const isNarrow = useMediaQuery('(max-width: 900px)');
+
   return (
     <Layout
       height="fill"
@@ -76,18 +86,21 @@ export default function Overview({onSignedOut}: {onSignedOut: () => void}) {
         <LayoutContent role="main" padding={4}>
           <VStack gap={4}>
             {error && <Banner status="error" title={error} />}
-            {!error && !servers.length && <Banner status="info" title="No server connected yet. Run pm2 link on a server to add it." />}
+            {!error && !servers.length && <Banner status="info" title="No server connected yet. Create a key under Server keys, then run the command shown there." />}
             <Grid columns={{minWidth: 320}} gap={3}>
               {servers.map(server => <ServerCard key={server.name} server={server} />)}
             </Grid>
-            <Table<Row> data={rows} columns={columns} idKey="key" density="compact" dividers="rows" textOverflow="truncate" hasHover />
+            <Table<Row> data={rows} columns={isNarrow ? columns.filter(c => ['name', 'state', 'cpu', 'memory'].includes(c.key)) : columns} idKey="key" density="compact" dividers="rows" hasHover />
+            {isNarrow && <Events events={events} />}
           </VStack>
         </LayoutContent>
       }
       end={
-        <LayoutPanel width={340} hasDivider label="Recent events">
-          <Events events={events} />
-        </LayoutPanel>
+        isNarrow ? undefined : (
+          <LayoutPanel width={340} hasDivider label="Recent events">
+            <Events events={events} />
+          </LayoutPanel>
+        )
       }
     />
   );

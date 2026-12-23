@@ -32,7 +32,7 @@ export type Process = ReturnType<typeof toProcess>
 
 const ANSI = /\x1b\[[0-9;]*m/g
 
-export function createMonitor(store: Store, onEvent: (event: Event) => void = () => {}) {
+export function createMonitor(store: Store) {
   const servers = new Map<string, Server>()
   const waiting = new Map<string, (result: Result) => void>()
   let nextCommand = 0
@@ -57,10 +57,7 @@ export function createMonitor(store: Store, onEvent: (event: Event) => void = ()
     }
   }
 
-  const record = (event: Event) => {
-    store.addEvent(event)
-    onEvent(event)
-  }
+  const record = (event: Event) => store.addEvent(event)
   const fromAgent = (s: Server, type: Event['type'], payload: any, message: unknown, stack?: unknown) => record({
     at: Number(payload.at) || Date.now(),
     server: s.name,

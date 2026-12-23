@@ -1,15 +1,16 @@
 export type Metrics = Record<string, number>;
 export type Process = {
   id: number; name: string; status: string; cpu: number; memory: number; restarts: number;
-  startedAt: number; mode: string; script: string; interpreter: string; metrics: Metrics;
+  startedAt: number; mode: string; script: string; interpreter: string; metrics: Metrics; actions: string[];
 };
 export type Server = {
-  name: string; online: boolean;
+  name: string; online: boolean; hasHelper: boolean;
+  host?: {cpu: number; memoryUsed: number; memoryTotal: number; diskUsed: number; diskTotal: number};
   server: {hostname?: string; platform?: string; uptime?: number; load?: number[]; totalMemory?: number; nodeVersion?: string; pm2Version?: string};
   processes: (Process & {recentCpu: number[]; recentMemory: number[]})[];
 };
 export type MonitorEvent = {
-  at: number; server: string; process: string; processId: number; type: 'event' | 'exception'; message: string; stack?: string;
+  at: number; server: string; process: string; processId: number; type: 'event' | 'exception' | 'action' | 'alert'; message: string; stack?: string;
 };
 
 export const bytes = (value?: number) =>
