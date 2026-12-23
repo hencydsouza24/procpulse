@@ -57,7 +57,10 @@ export type CheckHistory = {points: {at: number; latency: number; ok: number}[]}
 export type Target = {server: string; id: number; name: string};
 export type ChartSpec = {title: string; kind: string; metric: string; targets: Target[]};
 export type Dashboard = {id: number; name: string; charts: ChartSpec[]};
-export type DashboardData = {id: number; at: number[]; charts: (ChartSpec & {series: Values[]})[]};
+/** unit and isRate come with OpenTelemetry metrics. */
+export type DashboardData = {id: number; at: number[]; charts: (ChartSpec & {series: Values[]; unit?: string; isRate?: boolean})[]};
+export type MetricSeries = {id: number; service: string; name: string; unit: string; kind: 'value' | 'rate'; labels: string; latest: number};
+export type MetricList = {services: {name: string; isFull: boolean}[]; series: MetricSeries[]};
 
 export type Me = {name: string; role: 'admin' | 'viewer'};
 export type User = {name: string; role: string; source: 'password' | 'sso'};

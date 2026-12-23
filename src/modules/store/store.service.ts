@@ -14,7 +14,7 @@ const MINUTE = 60_000
 const TREND_POINTS = 60
 
 /** Cuts a span into 60 equal steps, for charts that share one time axis. */
-function axis({ from, to }: Span) {
+export function axis({ from, to }: Span) {
   const bucket = Math.max(MINUTE, Math.floor((to - from) / TREND_POINTS))
   const first = Math.floor(to / bucket) - TREND_POINTS + 1
   return { bucket, first, start: first * bucket, end: (first + TREND_POINTS) * bucket - 1, at: Array.from({ length: TREND_POINTS }, (_, i) => (first + i) * bucket) }

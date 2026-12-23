@@ -45,6 +45,23 @@ This needs a logger that prints its extra fields. Lines from plain `console.log`
 - An address that several apps answer, such as a gateway, stays an address.
 - Jobs passed through a queue are not connected to the app that queued them.
 
+## Metrics
+
+**Metrics** charts any number an app reports through OpenTelemetry: its own counters, and what the Node.js instrumentation measures by itself. Use the same variables as above, with `METRICS` in place of `TRACES`:
+
+```sh
+OTEL_METRICS_EXPORTER=otlp
+OTEL_EXPORTER_OTLP_METRICS_ENDPOINT=https://procpulse.example.com/v1/metrics
+```
+
+An app that sets up OpenTelemetry in its own code needs a metric exporter for `/v1/metrics` there, with the key in the address as described above.
+
+- Each set of labels gets its own line. A chart shows the five largest; on a dashboard you choose which.
+- Counters show how much was added per minute. Histograms show their average, and a second chart named `(count)` shows how often per minute. Percentiles are not kept.
+- Values are kept per minute for `PROCPULSE_RETENTION_DAYS`. Instances of one app share a line: counters add up, other values are averaged.
+- An app can have up to 200 combinations of metric and labels. Further ones are left out, and the page says so.
+- **Labels are stored as sent**, except full addresses, client IPs, user agents and anything named `user.` or `enduser.`. Do not put personal data in the others.
+
 ## What is kept
 
 - Timings of every request, job, query and outgoing call, in blocks of ten minutes, for `PROCPULSE_RETENTION_DAYS`.

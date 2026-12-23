@@ -30,6 +30,8 @@ test('tokens gate MCP; viewers read, only admin tokens control; controls are rec
   const asViewer = await connect(viewer)
   const asAdmin = await connect(admin)
   const [server] = await asViewer('list_servers')
+  await fetch(app.url + '/v1/metrics', { method: 'POST', headers: { 'content-type': 'application/json', 'x-km-public': 'pub', 'x-km-secret': 'sec' }, body: JSON.stringify({ resourceMetrics: [{ scopeMetrics: [{ metrics: [{ name: 'queue', gauge: { dataPoints: [{ asDouble: 7, timeUnixNano: `${Date.now()}000000` }] } }] }] }] }) })
+  assert.ok((await asViewer('app_metrics', { name: 'queue' })).series[0].values.includes(7))
   const target = { server: server.name, id: server.processes[0].id, action: 'restart' }
   assert.equal((await asViewer('control_process', target)).ok, false)
   assert.equal(app.agent.received.filter(m => m.payload?.method_name === 'restart').length, 0)

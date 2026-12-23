@@ -1,8 +1,10 @@
 // Saved dashboards, shared by everyone who can sign in.
 import type { Span } from '../../config/ranges.ts'
 import { ApiError } from '../errors/ApiError.ts'
+import type { MetricService } from '../metric/metric.service.ts'
 import type { Store } from '../store/store.service.ts'
 
+/** For an OpenTelemetry metric: the service, the series and its labels. */
 type Target = { server: string; id: number; name: string }
 /** One metric per chart, so every line shares one unit and one axis. */
 type Chart = { title: string; kind: 'line' | 'area'; metric: string; targets: Target[] }
@@ -19,12 +21,12 @@ function clean(input: unknown): Chart[] | undefined {
     metric: String(c?.metric ?? '').slice(0, 110),
     targets: (Array.isArray(c?.targets) ? c.targets : []).map((t: any) => ({ server: String(t?.server), id: Number(t?.id), name: String(t?.name) })),
   }))
-  const valid = charts.every(c => c.title && /^(cpu|memory|restarts|custom:.+)$/.test(c.metric)
+  const valid = charts.every(c => c.title && /^(cpu|memory|restarts|custom:.+|otel:.+)$/.test(c.metric)
     && c.targets.length > 0 && c.targets.length <= MAX_TARGETS && c.targets.every(t => Number.isInteger(t.id)))
   return valid ? charts : undefined
 }
 
-export function createDashboardService({ db, series }: Store) {
+export function createDashboardService({ db, series }: Store, metrics: MetricService) {
   db.exec('CREATE TABLE IF NOT EXISTS dashboards (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, charts TEXT)')
   const parse = (row: any) => ({ ...row, charts: JSON.parse(row.charts) as Chart[] })
   return {
@@ -35,7 +37,9 @@ export function createDashboardService({ db, series }: Store) {
       if (!row) throw new ApiError(404, 'no such dashboard')
       const { at, read } = series(span)
       const dashboard = parse(row)
-      return { ...dashboard, at, charts: dashboard.charts.map((c: Chart) => ({ ...c, series: c.targets.map(t => read(t.server, t.id, t.name, c.metric)) })) }
+      return { ...dashboard, at, charts: dashboard.charts.map((c: Chart) => (c.metric.startsWith('otel:')
+        ? { ...c, ...metrics.describe(c.targets[0].id), series: metrics.read(c.targets.map(t => t.id), span).values }
+        : { ...c, series: c.targets.map(t => read(t.server, t.id, t.name, c.metric)) })) }
     },
     /** Adds one, or changes the one whose id is given. */
     save(input: any) {

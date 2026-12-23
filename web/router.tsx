@@ -31,6 +31,7 @@ export const router = createBrowserRouter([
       {path: '/process/:server/:id', lazy: {Component: async () => (await import('@/pages/ProcessDetail.tsx')).default}},
       {path: '/dashboards/:id?', lazy: {Component: async () => (await import('@/pages/Dashboards.tsx')).default}},
       {path: '/logs', lazy: {Component: async () => (await import('@/pages/Logs.tsx')).default}},
+      {path: '/metrics', lazy: {Component: async () => (await import('@/pages/Metrics.tsx')).default}},
       {path: '/map', lazy: {Component: async () => (await import('@/pages/ServiceMap.tsx')).default}},
       {path: '/requests', lazy: {Component: async () => (await import('@/pages/Requests.tsx')).default}},
       {path: '/requests/:id', lazy: {Component: async () => (await import('@/pages/RequestDetail.tsx')).default}},

@@ -17,6 +17,7 @@ Self-hosted monitoring for [PM2](https://github.com/Unitech/pm2). Your servers r
 - Alerts and HTTP/TCP uptime checks, sent to Slack or any webhook, email or PagerDuty; a rule can also restart or profile the app
 - Your own dashboards, shared with the team
 - [Requests](docs/requests.md): slow endpoints and database queries, step by step, from any app that uses OpenTelemetry
+- Charts of any OpenTelemetry metric your apps report, also on your own dashboards
 - A service map: which app calls which app, database and outside service, and where it fails
 - An [MCP endpoint](docs/agents.md) so AI agents can read status and logs, and control processes if you allow it
 - Server keys, API tokens and users managed from the dashboard
@@ -77,6 +78,7 @@ To monitor other machines, [deploy with HTTPS](docs/deploying.md) first.
 | MCP endpoint | Tested with the official SDK client |
 | Custom actions, custom metrics, CPU and heap profiling | Working, checked with a real app using `@pm2/io` |
 | Requests and service map (OpenTelemetry tracing) | Working, checked with a real Express and MongoDB app |
+| OpenTelemetry metrics | Working, checked with a real Node.js app |
 
 Tickets live in [`.scratch/procpulse/issues`](.scratch/procpulse/issues).
 

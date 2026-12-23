@@ -16,7 +16,7 @@ import {useDashboard, useDashboards, useIsAdmin} from '@/api/queries.ts';
 import {useDeleteDashboard, useSaveDashboard} from '@/api/mutations.ts';
 import type {ChartSpec} from '@/api/types.ts';
 import {useRange} from '@/hooks/useRange.ts';
-import {formatMetric, targetLabel} from '@/lib/format.ts';
+import {formatMetric, formatUnit, isOtel, lineLabel, peak} from '@/lib/format.ts';
 import {useConfirm} from '@/stores/confirm.ts';
 
 export default function Dashboards() {
@@ -68,16 +68,19 @@ export default function Dashboards() {
       {current && !current.charts.length && <Empty isLoading={false} title="No charts yet" description={isAdmin ? 'Add a chart to compare a metric across apps.' : 'An admin can add charts.'} />}
       {current && current.charts.length > 0 && (shown?.id === current.id ? (
         <Grid columns={{minWidth: 340, repeat: 'fit'}} gap={3}>
-          {shown.charts.map((chart, i) => (
-            <Lines key={`${i} ${chart.title}`} title={chart.title} at={shown.at} isArea={chart.kind === 'area'} format={formatMetric(chart.metric)}
-              series={chart.targets.map((target, n) => ({name: targetLabel(target), values: chart.series[n]}))}
+          {shown.charts.map((chart, i) => {
+            const series = chart.targets.map((target, n) => ({name: lineLabel(chart.metric)(target), values: chart.series[n]}));
+            return (
+            <Lines key={`${i} ${chart.title}`} title={chart.title} at={shown.at} isArea={chart.kind === 'area'} series={series}
+              {...(isOtel(chart.metric) ? {format: formatUnit(chart.unit, chart.isRate), max: peak(series)} : {format: formatMetric(chart.metric)})}
               actions={isAdmin && (
                 <HStack gap={1}>
                   <Button label="Edit" size="sm" variant="ghost" onClick={() => void setOpen(`chart-${i}`)} />
                   <Button label="Remove" size="sm" variant="ghost" onClick={() => removeChart(i)} />
                 </HStack>
               )} />
-          ))}
+            );
+          })}
         </Grid>
       ) : <Skeleton height={240} />)}
       {isAdmin && open === 'new' && (

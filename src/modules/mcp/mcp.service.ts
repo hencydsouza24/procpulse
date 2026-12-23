@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createMcpHandler, fromJsonSchema, McpServer } from '@modelcontextprotocol/server'
 import { toNodeHandler } from '@modelcontextprotocol/node'
 import { last } from '../../config/ranges.ts'
+import type { MetricService } from '../metric/metric.service.ts'
 import type { Monitor } from '../monitor/monitor.service.ts'
 import type { Store } from '../store/store.service.ts'
 import type { Token, TokenService } from '../token/token.service.ts'
@@ -14,7 +15,7 @@ const text = { type: 'string' } as const
 const num = { type: 'number' } as const
 const hours = (value = 1) => last(Math.min(Math.max(value, 0.1), 720) * 3_600_000)
 
-export function createMcp(store: Store, monitor: Monitor, tokens: TokenService, traces: TraceService) {
+export function createMcp(store: Store, monitor: Monitor, tokens: TokenService, traces: TraceService, metrics: MetricService) {
   const build = (token: Token) => {
     const mcp = new McpServer({ name: 'procpulse', version: '1.0.0' })
     const tool = (name: string, description: string, properties: Record<string, object>, required: string[], run: (args: any) => unknown) =>
@@ -39,6 +40,13 @@ export function createMcp(store: Store, monitor: Monitor, tokens: TokenService, 
       { service: text, range_hours: num }, [], a => traces.operations(hours(a.range_hours), a.service).operations.slice(0, 100))
     tool('service_map', 'Which app calls which app, database and outside service, with count, failures, mean and p95 in ms. range_hours defaults to 1.' + UNTRUSTED,
       { range_hours: num }, [], a => traces.map(hours(a.range_hours)))
+    tool('app_metrics', 'Numbers apps report through OpenTelemetry, with their latest value; kind rate means per minute. Give a name to also get values over time for up to 20 series. range_hours defaults to 1.' + UNTRUSTED,
+      { service: text, name: text, range_hours: num }, [], a => {
+        const series = metrics.list().series.filter(s => (!a.service || s.service === a.service) && (!a.name || s.name === a.name))
+        if (!a.name) return { series }
+        const { at, values } = metrics.read(series.slice(0, 20).map(s => s.id), hours(a.range_hours))
+        return { at, series: values.map((v, i) => ({ ...series[i], values: v })) }
+      })
     tool('list_traces', 'Recorded requests: slow ones, failed ones and a small sample. name is an endpoint from slow_operations.' + UNTRUSTED,
       { service: text, name: text, show: { type: 'string', enum: ['newest', 'slowest', 'failed'] }, range_hours: num }, [], a => traces.list(hours(a.range_hours), a))
     tool('get_trace', 'One recorded request with every step it took, times in ms, and its log lines.' + UNTRUSTED, { id: text }, ['id'], a => {

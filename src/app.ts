@@ -17,14 +17,19 @@ import { createRouter, sendJson } from './modules/http/router.ts'
 import { createKeyController } from './modules/key/key.controller.ts'
 import { createKeyService } from './modules/key/key.service.ts'
 import { createMcp } from './modules/mcp/mcp.service.ts'
+import { createMetricController } from './modules/metric/metric.controller.ts'
+import { createMetricService } from './modules/metric/metric.service.ts'
+import { readPoints } from './modules/metric/otlp.ts'
 import { createMonitorController } from './modules/monitor/monitor.controller.ts'
 import { createMonitor } from './modules/monitor/monitor.service.ts'
 import { createNotifier, type SmtpOptions } from './modules/notification/notification.service.ts'
 import { createWatchController } from './modules/notification/watch.controller.ts'
+import { createReceiver } from './modules/otlp/otlp.controller.ts'
 import { createStoreController } from './modules/store/store.controller.ts'
 import { openStore } from './modules/store/store.service.ts'
 import { createTokenController } from './modules/token/token.controller.ts'
 import { createTokenService } from './modules/token/token.service.ts'
+import { readSpans } from './modules/trace/otlp.ts'
 import { createTraceController } from './modules/trace/trace.controller.ts'
 import { createTraceService } from './modules/trace/trace.service.ts'
 import { createUpdates } from './modules/update/update.service.ts'
@@ -55,8 +60,12 @@ export async function start(opts: Options) {
   const keys = createKeyService(store, opts)
   const tokens = createTokenService(store)
   const traces = createTraceService(store, { retentionDays: opts.retentionDays, settleMs: opts.traceSettleMs })
-  const trace = createTraceController(traces, keys)
-  const mcp = createMcp(store, monitor, tokens, traces)
+  const metrics = createMetricService(store, { retentionDays: opts.retentionDays })
+  const receivers = new Map([
+    ['/v1/traces', createReceiver(keys, body => traces.add(readSpans(body)))],
+    ['/v1/metrics', createReceiver(keys, body => metrics.add(readPoints(body)))],
+  ])
+  const mcp = createMcp(store, monitor, tokens, traces, metrics)
   const updates = createUpdates(opts.releasesUrl)
   const auth = createAuthService(users)
   const oidc = opts.oidc && createOidc(opts.oidc, opts.publicUrl!.replace(/\/$/, '') + '/api/oidc/callback')
@@ -66,7 +75,8 @@ export async function start(opts: Options) {
       const url = new URL(req.url ?? '/', 'http://localhost')
       const path = url.pathname
       if (path === '/mcp') return await mcp.handle(req, res)
-      if (path === '/v1/traces') return await trace.receive(req, res)
+      const receive = receivers.get(path)
+      if (receive) return await receive(req, res)
       if (await route(req, res, url)) return
       // Page addresses belong to the UI's router; anything that looks like a file must exist.
       const isPage = !path.startsWith('/assets/') && !extname(path)
@@ -89,10 +99,12 @@ export async function start(opts: Options) {
     monitor: createMonitorController(monitor),
     app: createAppController(createAppService(store, monitor)),
     store: createStoreController(store),
-    dashboard: createDashboardController(createDashboardService(store)),
+    dashboard: createDashboardController(createDashboardService(store, metrics)),
     alert: createWatchController(alerts.rules),
     check: createWatchController(checks.checks),
-    trace, checks, notifier, updates, hasSso: Boolean(oidc),
+    trace: createTraceController(traces),
+    metric: createMetricController(metrics),
+    checks, notifier, updates, hasSso: Boolean(oidc),
   }
   const route = createRouter({ open: publicRoutes(controllers), api: apiRoutes(controllers), currentUser: auth.currentUser })
 
@@ -112,6 +124,7 @@ export async function start(opts: Options) {
       })
       // Socket close handlers run a moment later; they touch only memory.
       traces.close()
+      metrics.close()
       store.close()
       users.close()
     },

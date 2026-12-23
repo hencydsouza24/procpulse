@@ -46,7 +46,7 @@ export function Plot({title, at, series, colors, format, top, actions, children}
             const value = shown(s.values);
             return (
               <HStack key={s.name} gap={1} vAlign="center">
-                <svg width={10} height={10} aria-hidden><rect width={10} height={10} rx={2} fill={colors[i]} /></svg>
+                <svg width={10} height={10} style={{flexShrink: 0}} aria-hidden><rect width={10} height={10} rx={2} fill={colors[i]} /></svg>
                 <Text type="supporting">{s.name} {value === null || value === undefined ? '-' : format(value)}</Text>
               </HStack>
             );

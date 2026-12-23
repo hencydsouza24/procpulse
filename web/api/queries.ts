@@ -2,7 +2,7 @@ import {keepPreviousData, queryOptions, useQuery, type UseQueryOptions} from '@t
 import {ApiError, client} from './client.ts';
 import type {Range} from '@/hooks/useRange.ts';
 import type {
-  App, AppDetail, Check, CheckHistory, Dashboard, DashboardData, Issue, Key, LogLine, LogQuery, MapEdge, MapNode, Me, MonitorEvent, Operation, ProcessDetail, Profile, Result, Rule, Server, Settings, Token, Release, Trace, TraceSummary, TrendData, User,
+  App, AppDetail, Check, CheckHistory, Dashboard, DashboardData, Issue, Key, LogLine, LogQuery, MapEdge, MapNode, Me, MetricList, MonitorEvent, Operation, ProcessDetail, Profile, Result, Rule, Server, Settings, Token, Release, Trace, TraceSummary, TrendData, User, Values,
 } from './types.ts';
 
 const LIVE = 2_000;
@@ -72,6 +72,10 @@ export const useRules = () => useGet<Rule[]>('alerts', '/alerts');
 export const useChecks = () => useGet<Check[]>('checks', '/checks');
 export const useCheckHistory = (id: number, range: Range) => useGet<CheckHistory>('check', '/check', {id, ...range}, {refetchInterval: SLOW, placeholderData: keepPreviousData});
 export const useChannels = () => useGet<{email: boolean}>('channels', '/channels', undefined, {refetchInterval: false});
+
+export const useMetrics = () => useGet<MetricList>('metrics', '/metrics', undefined, {refetchInterval: SLOW});
+export const useMetric = (ids: number[], range: Range) =>
+  useGet<{at: number[]; ids: number[]; values: Values[]}>('metric', '/metric', {ids: ids.join(), ...range}, {refetchInterval: SLOW, placeholderData: keepPreviousData});
 
 export const useDashboards = () => useGet<Dashboard[]>('dashboards', '/dashboards', undefined, {refetchInterval: SLOW});
 export const useDashboard = (id: number | undefined, range: Range) =>

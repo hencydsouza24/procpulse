@@ -1,7 +1,6 @@
 import type {ReactNode} from 'react';
 import {parseAsString, parseAsStringLiteral, useQueryStates} from 'nuqs';
 import {Button} from '@astryxdesign/core/Button';
-import {CodeBlock} from '@astryxdesign/core/CodeBlock';
 import {Heading, Text} from '@astryxdesign/core/Text';
 import {HStack, VStack} from '@astryxdesign/core/Stack';
 import {Link} from '@astryxdesign/core/Link';
@@ -11,6 +10,7 @@ import {StatusDot} from '@astryxdesign/core/StatusDot';
 import {Table, pixel, proportional, type TableColumn} from '@astryxdesign/core/Table';
 import {useMediaQuery} from '@astryxdesign/core/hooks';
 import Empty from '@/components/atoms/Empty.tsx';
+import OtelSetup from '@/components/molecules/OtelSetup.tsx';
 import RangeControl from '@/components/molecules/RangeControl.tsx';
 import Page from '@/components/templates/Page.tsx';
 import {errorOf} from '@/api/client.ts';
@@ -21,11 +21,6 @@ import {dateTime, millis, share} from '@/lib/format.ts';
 
 const SHOW = ['newest', 'slowest', 'failed'] as const;
 const ALL = 'all';
-const setup = `OTEL_SERVICE_NAME=my-app
-OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=${location.origin}/v1/traces
-OTEL_EXPORTER_OTLP_HEADERS=x-km-public=<public key>,x-km-secret=<secret key>
-OTEL_EXPORTER_OTLP_PROTOCOL=http/json
-NODE_OPTIONS=--require=@opentelemetry/auto-instrumentations-node/register`;
 
 const time = (key: 'mean' | 'p95' | 'total', header: string, width: number): TableColumn<Row> =>
   ({key, header, align: 'end', width: pixel(width), renderCell: o => <Text hasTabularNumbers>{millis(o[key])}</Text>});
@@ -85,11 +80,7 @@ export default function Requests() {
         <RangeControl value={range} onChange={setRange} />
       </HStack>
       {isUnused ? (
-        <VStack gap={3}>
-          <Heading level={2}>Nothing received in this time</Heading>
-          <Text>Apps send this through OpenTelemetry. Install @opentelemetry/api and @opentelemetry/auto-instrumentations-node in the app, set these variables and restart it. The keys are the ones from the Servers page.</Text>
-          <CodeBlock code={setup} size="sm" isWrapped width="100%" hasLanguageLabel={false} />
-        </VStack>
+        <OtelSetup title="Nothing received in this time" signal="TRACES" />
       ) : (
         <>
           <VStack gap={3}>

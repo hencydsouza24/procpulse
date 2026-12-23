@@ -5,6 +5,7 @@ import type { createChecks } from '../modules/check/check.service.ts'
 import type { createDashboardController } from '../modules/dashboard/dashboard.controller.ts'
 import { adminOnly, type PublicContext, type Routes } from '../modules/http/router.ts'
 import type { createKeyController } from '../modules/key/key.controller.ts'
+import type { createMetricController } from '../modules/metric/metric.controller.ts'
 import type { createMonitorController } from '../modules/monitor/monitor.controller.ts'
 import type { Notifier } from '../modules/notification/notification.service.ts'
 import type { createWatchController } from '../modules/notification/watch.controller.ts'
@@ -25,6 +26,7 @@ export type Controllers = {
   store: ReturnType<typeof createStoreController>
   dashboard: ReturnType<typeof createDashboardController>
   trace: ReturnType<typeof createTraceController>
+  metric: ReturnType<typeof createMetricController>
   alert: Watch
   check: Watch
   checks: ReturnType<typeof createChecks>
@@ -53,7 +55,7 @@ export const publicRoutes = ({ auth, key, hasSso }: Controllers): Routes<PublicC
   }),
 })
 
-export const apiRoutes = ({ auth, user, key, token, monitor, app, store, dashboard, trace, alert, check, checks, notifier, updates }: Controllers): Routes => ({
+export const apiRoutes = ({ auth, user, key, token, monitor, app, store, dashboard, trace, metric, alert, check, checks, notifier, updates }: Controllers): Routes => ({
   'GET /api/me': auth.me,
   'GET /api/version': () => [200, updates.version()],
 
@@ -93,6 +95,9 @@ export const apiRoutes = ({ auth, user, key, token, monitor, app, store, dashboa
   'GET /api/map': trace.map,
   'GET /api/traces': trace.list,
   'GET /api/trace': trace.read,
+
+  'GET /api/metrics': metric.list,
+  'GET /api/metric': metric.read,
 
   'GET /api/dashboards': dashboard.list,
   'GET /api/dashboard': dashboard.read,

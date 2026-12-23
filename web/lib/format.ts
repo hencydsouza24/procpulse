@@ -1,4 +1,4 @@
-import type {Process, Target, Version} from '@/api/types.ts';
+import type {Process, Target, Values, Version} from '@/api/types.ts';
 
 export const bytes = (value?: number) =>
   value === undefined ? '-'
@@ -33,6 +33,11 @@ export const when = (at: number) => new Date(at).toLocaleString([], {day: 'numer
 /** Git branch and short commit; a star means files were changed after it. */
 export const versionLabel = (v: Version) => `${v.branch} ${v.revision.slice(0, 7)}${v.hasChanges ? '*' : ''}`;
 export const targetLabel = (t: Target) => `${t.name} #${t.id} (${t.server})`;
+export const isOtel = (metric: string) => metric.startsWith('otel:');
+/** For an OpenTelemetry metric a target is a set of labels of one app. */
+export const lineLabel = (metric: string) => (isOtel(metric) ? (t: Target) => (t.name ? `${t.name} (${t.server})` : t.server) : targetLabel);
+/** The top of a chart whose numbers may all be far below 1. */
+export const peak = (series: {values: Values}[]) => Math.max(0, ...series.flatMap(s => s.values.map(v => v ?? 0))) || 1;
 
 const percent = (v: number) => `${Math.round(v * 10) / 10}%`;
 // Units for the metrics PM2 adds on its own; custom metrics show as plain numbers.
@@ -43,6 +48,14 @@ const UNITS: Record<string, string> = {
 const LABELS: Record<string, string> = {cpu: 'CPU', memory: 'Memory', restarts: 'Restarts', HTTP: 'HTTP requests', HTTPS: 'HTTPS requests'};
 const nameOf = (metric: string) => metric.replace(/^custom:/, '');
 export const metricLabel = (metric: string) => LABELS[nameOf(metric)] ?? nameOf(metric);
+const plain = (v: number) => v.toLocaleString(undefined, {maximumFractionDigits: Math.abs(v) < 1 ? 4 : 2});
+/** Takes a unit the way OpenTelemetry writes it: By, s, ms, {order}. */
+export function formatUnit(unit = '', isRate = false) {
+  const name = unit.replace(/[{}]/g, '');
+  const write = unit === 'By' ? bytes : unit === 's' ? (v: number) => millis(v * 1000) : unit === 'ms' ? millis : unit === '%' ? percent
+    : (v: number) => plain(v) + (name && name !== '1' ? ` ${name}` : '');
+  return isRate ? (v: number) => `${write(v)}/min` : write;
+}
 /** Takes cpu, memory, restarts or custom:<name>. */
 export const formatMetric = (metric: string) =>
   metric === 'cpu' ? percent : metric === 'memory' ? bytes : (v: number) => `${(Math.round(v * 100) / 100).toLocaleString()}${UNITS[nameOf(metric)] ?? ''}`;

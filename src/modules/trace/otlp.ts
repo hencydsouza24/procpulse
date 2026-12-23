@@ -1,4 +1,6 @@
 // Reads OpenTelemetry spans (OTLP as JSON) and keeps only fields that are safe to store.
+import { attributesOf, list, nanos, serviceOf } from '../otlp/otlp.ts'
+
 export type SpanKind = 'request' | 'job' | 'database' | 'external' | 'other'
 export type Span = {
   traceId: string; id: string; parentId: string; service: string; kind: SpanKind; name: string
@@ -8,19 +10,6 @@ export type Span = {
 }
 
 const SQL = new Set(['postgresql', 'mysql', 'mariadb', 'sqlite', 'mssql', 'microsoft.sql_server', 'cockroachdb', 'oracle', 'oracle.db'])
-/** Nanoseconds since 1970 do not fit a plain number exactly. */
-const nanos = (value: unknown) => (/^\d+$/.test(String(value)) ? BigInt(value as string) : 0n)
-const list = (value: unknown): any[] => (Array.isArray(value) ? value : [])
-
-function attributesOf(value: unknown) {
-  const found = new Map<string, unknown>()
-  for (const a of list(value)) if (a?.key) found.set(a.key, a.value?.stringValue ?? a.value?.intValue ?? a.value?.doubleValue)
-  /** The first of these names that is set; conventions changed over the years. */
-  return (...names: string[]) => {
-    for (const name of names) if (found.get(name) !== undefined) return String(found.get(name))
-    return ''
-  }
-}
 
 /** The shape of a statement, without the values in it. */
 const withoutValues = (sql: string) =>
@@ -53,7 +42,7 @@ function describe(span: any, get: ReturnType<typeof attributesOf>): { kind: Span
 export function readSpans(body: any): Span[] {
   const spans: Span[] = []
   for (const group of list(body?.resourceSpans)) {
-    const service = (attributesOf(group?.resource?.attributes)('service.name') || 'unknown').slice(0, 100)
+    const service = serviceOf(group)
     for (const s of list(group?.scopeSpans).flatMap(scope => list(scope?.spans))) {
       const start = nanos(s?.startTimeUnixNano)
       const at = Number(start / 1000n) / 1000
