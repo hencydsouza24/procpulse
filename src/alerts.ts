@@ -257,7 +257,7 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor, smtp?: S
       if (probing.has(check.id) || Date.now() - (checked.get(check.id) ?? 0) < check.interval * 1000) continue
       probing.add(check.id)
       checked.set(check.id, Date.now())
-      void runCheck(check).finally(() => probing.delete(check.id))
+      runCheck(check).catch(error => console.error(`uptime check "${check.name}" failed to run:`, error)).finally(() => probing.delete(check.id))
     }
   }
 
