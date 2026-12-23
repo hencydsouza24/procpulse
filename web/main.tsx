@@ -6,6 +6,7 @@ import '@astryxdesign/core/reset.css';
 import '@astryxdesign/core/astryx.css';
 import '@/theme/fonts.css';
 import '@/theme/procpulse.css';
+import '@/theme/motion.css';
 import {Theme} from '@astryxdesign/core/theme';
 import {queryClient} from '@/api/client.ts';
 import {meQuery} from '@/api/queries.ts';

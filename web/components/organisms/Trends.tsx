@@ -3,7 +3,7 @@ import {Grid} from '@astryxdesign/core/Grid';
 import {Card} from '@astryxdesign/core/Card';
 import {Text, Heading} from '@astryxdesign/core/Text';
 import {Link} from '@astryxdesign/core/Link';
-import {Skeleton} from '@astryxdesign/core/Skeleton';
+import Reveal from '@/components/atoms/Reveal.tsx';
 import RangeControl from '@/components/molecules/RangeControl.tsx';
 import {COLORS, HEIGHT, Lines, Plot, WIDTH} from '@/components/molecules/Plot.tsx';
 import {useTrends} from '@/api/queries.ts';
@@ -87,9 +87,7 @@ export default function Trends() {
         <RangeControl value={range} onChange={setRange} />
       </HStack>
       {error && <Text>{error.message}</Text>}
-      {!data && !error && <Skeleton height={240} />}
-      {data && !processes.length && <Text color="secondary">Nothing reported in this range yet.</Text>}
-      {data && processes.length > 0 && (
+      <Reveal data={data} height={240} gap={3} hasFailed={Boolean(error)}>{data => !processes.length ? <Text color="secondary">Nothing reported in this range yet.</Text> : (
         <>
           <Uptime at={data.at} processes={processes} label={label} />
           <Grid columns={{minWidth: 320}} gap={3}>
@@ -103,7 +101,7 @@ export default function Trends() {
             ))}
           </Grid>
         </>
-      )}
+      )}</Reveal>
     </VStack>
   );
 }

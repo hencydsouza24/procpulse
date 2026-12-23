@@ -1,9 +1,9 @@
 import {useParams} from 'react-router';
 import {CodeBlock} from '@astryxdesign/core/CodeBlock';
 import {Link} from '@astryxdesign/core/Link';
-import {Skeleton} from '@astryxdesign/core/Skeleton';
 import {VStack} from '@astryxdesign/core/Stack';
 import {Heading, Text} from '@astryxdesign/core/Text';
+import Reveal from '@/components/atoms/Reveal.tsx';
 import Waterfall from '@/components/organisms/Waterfall.tsx';
 import Page from '@/components/templates/Page.tsx';
 import {errorOf} from '@/api/client.ts';
@@ -20,7 +20,7 @@ export default function RequestDetail() {
   return (
     <Page title={data?.name ?? 'Request'} intro={data && `${data.service}, ${dateTime(data.at)}. Took ${millis(data.duration)}${data.failed ? ' and failed' : ''}.`} error={errorOf(query)}>
       <Link href="/requests">Back to requests</Link>
-      {data ? <Waterfall spans={data.spans} /> : !query.error && <Skeleton height={320} />}
+      <Reveal data={data} height={320} hasFailed={Boolean(query.error)}>{trace => <Waterfall spans={trace.spans} />}</Reveal>
       {data && data.steps > data.spans.length && <Text color="secondary">Showing {data.spans.length} of {data.steps.toLocaleString()} steps.</Text>}
       {data && lines && (
         <VStack gap={3}>

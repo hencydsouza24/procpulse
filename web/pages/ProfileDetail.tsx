@@ -5,8 +5,8 @@ import {Button} from '@astryxdesign/core/Button';
 import {Heading, Text} from '@astryxdesign/core/Text';
 import {HStack, VStack} from '@astryxdesign/core/Stack';
 import {Link} from '@astryxdesign/core/Link';
-import {Skeleton} from '@astryxdesign/core/Skeleton';
 import {Table, pixel, proportional, type TableColumn} from '@astryxdesign/core/Table';
+import Reveal from '@/components/atoms/Reveal.tsx';
 import FlameChart, {ORIGINS} from '@/components/organisms/FlameChart.tsx';
 import Page from '@/components/templates/Page.tsx';
 import {errorOf} from '@/api/client.ts';
@@ -71,9 +71,9 @@ export default function ProfileDetail() {
           <Button label="Delete" variant="secondary" onClick={() => ask({title: 'Delete this profile?', description: 'It cannot be brought back.', actionLabel: 'Delete', onConfirm: () => remove.mutate({id}, {onSuccess: () => navigate('/errors')})})} />
         </HStack>}
       </HStack>
-      {!parsed && !file.error && <Skeleton height={320} />}
-      {parsed?.problem && <Banner status="error" title={parsed.problem} />}
-      {parsed?.profile && <Viewer key={id} profile={parsed.profile} />}
+      <Reveal data={parsed} height={320} hasFailed={Boolean(file.error)}>
+        {({profile, problem}) => profile ? <Viewer key={id} profile={profile} /> : <Banner status="error" title={problem} />}
+      </Reveal>
     </Page>
   );
 }

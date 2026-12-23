@@ -18,17 +18,18 @@ export default function Login() {
   const {state} = useLocation();
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
+  const [isShaking, setShaking] = useState(false);
   if (me) return <Navigate to={state?.from ?? '/'} replace />;
 
   const {sso, password: hasPassword} = methods.data ?? {};
   const error = errorOf(signIn, methods);
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    signIn.mutate({name, password});
+    signIn.mutate({name, password}, {onError: () => setShaking(true)});
   };
   return (
     <Center height="100dvh">
-      <Card width={360}>
+      <Card width={360} className={isShaking ? 't-shake' : undefined} onAnimationEnd={() => setShaking(false)}>
         <VStack gap={4}>
           <Heading level={1}>Procpulse</Heading>
           {error && <Banner status="error" title={error} />}

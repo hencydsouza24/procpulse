@@ -16,6 +16,8 @@ const KINDS: Record<SpanKind, {label: string; color: string}> = {
 const MAX_INDENT = 8;
 /** A phone has no room for more. */
 const MAX_INDENT_NARROW = 2;
+/** However long the request took, it is drawn in this time. */
+const REPLAY_MS = 700;
 type Row = ReturnType<typeof arrange>[number];
 
 /** Every step of a request on one time axis, so what it waited for stands out. */
@@ -36,7 +38,8 @@ export default function Waterfall({spans}: {spans: TraceStep[]}) {
     )},
     {key: 'start', header: 'When', width: proportional(1, {minWidth: 110}), renderCell: s => (
       <svg width="100%" height={14} role="img" aria-label={`Started after ${millis(s.start)}, took ${millis(s.duration)}`}>
-        <rect x={`${(100 * s.start) / end}%`} width={`${Math.max((100 * s.duration) / end, 0.4)}%`} height={14} rx={2} fill={s.failed ? 'var(--color-error)' : KINDS[s.kind].color} />
+        <rect x={`${(100 * s.start) / end}%`} width={`${Math.max((100 * s.duration) / end, 0.4)}%`} height={14} rx={2} className="t-grow"
+          style={{animationDelay: `${(REPLAY_MS * s.start) / end}ms`, animationDuration: `${Math.max((REPLAY_MS * s.duration) / end, 80)}ms`}} fill={s.failed ? 'var(--color-error)' : KINDS[s.kind].color} />
       </svg>
     )},
     {key: 'duration', header: 'Took', align: 'end', width: pixel(80), renderCell: s => <Text hasTabularNumbers>{millis(s.duration)}</Text>},

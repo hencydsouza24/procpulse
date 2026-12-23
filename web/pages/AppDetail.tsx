@@ -5,8 +5,8 @@ import {Grid} from '@astryxdesign/core/Grid';
 import {Link} from '@astryxdesign/core/Link';
 import {MetadataList, MetadataListItem} from '@astryxdesign/core/MetadataList';
 import {MultiSelector} from '@astryxdesign/core/MultiSelector';
-import {Skeleton} from '@astryxdesign/core/Skeleton';
 import {useMediaQuery} from '@astryxdesign/core/hooks';
+import Reveal from '@/components/atoms/Reveal.tsx';
 import {COLORS, Lines} from '@/components/molecules/Plot.tsx';
 import RangeControl from '@/components/molecules/RangeControl.tsx';
 import Page from '@/components/templates/Page.tsx';
@@ -30,8 +30,7 @@ export default function AppDetail() {
   return (
     <Page title={name} error={errorOf(query)}>
       <Link href="/apps">Back to apps</Link>
-      {!app && !query.error && <Skeleton height={320} />}
-      {app && (
+      <Reveal data={app} height={320} hasFailed={Boolean(query.error)}>{app => (
         <>
           <MetadataList columns={isNarrow ? 'single' : 4}>
             <MetadataListItem label="Online">{app.instances.filter(i => i.status === 'online').length} of {app.instances.length}</MetadataListItem>
@@ -53,7 +52,7 @@ export default function AppDetail() {
             ))}
           </Grid>
         </>
-      )}
+      )}</Reveal>
     </Page>
   );
 }

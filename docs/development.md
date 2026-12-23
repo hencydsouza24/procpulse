@@ -51,3 +51,7 @@ Follow `AGENTS.md` for UI work.
 ## Releasing
 
 Push a tag such as `v0.1.0`. The `release` workflow tests, publishes amd64 and arm64 images to `ghcr.io/hencydsouza24/procpulse`, and creates a GitHub release.
+
+## Motion
+
+Transitions live in `web/theme/motion.css`, adapted from [transitions.dev](https://transitions.dev) and timed with the Astryx duration and easing tokens. Astryx animates its own menus, dialogs and tabs. Each one shows a change (where you went, what updated, what failed), so do not add one only for decoration, and give every new one a `prefers-reduced-motion` path.

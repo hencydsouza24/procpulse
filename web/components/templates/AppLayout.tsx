@@ -9,6 +9,8 @@ import UpdateBanner from '@/components/molecules/UpdateBanner.tsx';
 import ConfirmDialog from '@/components/organisms/ConfirmDialog.tsx';
 import {useMe, useVersion} from '@/api/queries.ts';
 import {useSignOut} from '@/api/mutations.ts';
+import {pageMotion} from '@/hooks/usePageMotion.ts';
+import {usePrevious} from '@/hooks/usePrevious.ts';
 import {REPO} from '@/lib/repo.ts';
 
 const MONITOR = [
@@ -32,6 +34,7 @@ export default function AppLayout() {
   const {data: version} = useVersion();
   const signOut = useSignOut();
   const {pathname, search} = useLocation();
+  const previous = usePrevious(pathname);
   // A process page belongs to the overview it was opened from, a profile to the list it is in.
   const current = pathname.startsWith('/process/') ? '/' : pathname.startsWith('/profiles/') ? '/errors' : `/${pathname.split('/')[1]}`;
   const page = [...MONITOR, ...SETTINGS].find(p => p.href === current);
@@ -58,7 +61,7 @@ export default function AppLayout() {
           {isAdmin && <SideNavSection title="Settings">{items(SETTINGS)}</SideNavSection>}
         </SideNav>
       }>
-      {me && <Outlet />}
+      {me && <Outlet context={pageMotion(previous, pathname)} />}
       <ConfirmDialog />
     </AppShell>
   );

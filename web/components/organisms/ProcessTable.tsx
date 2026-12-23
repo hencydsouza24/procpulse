@@ -1,10 +1,10 @@
 import {HStack} from '@astryxdesign/core/Stack';
 import {Text} from '@astryxdesign/core/Text';
-import {StatusDot} from '@astryxdesign/core/StatusDot';
 import {Link} from '@astryxdesign/core/Link';
 import {Button} from '@astryxdesign/core/Button';
 import {Table, pixel, proportional, type TableColumn} from '@astryxdesign/core/Table';
 import Empty from '@/components/atoms/Empty.tsx';
+import LiveStatus from '@/components/atoms/LiveStatus.tsx';
 import Sparkline from '@/components/atoms/Sparkline.tsx';
 import type {Server} from '@/api/types.ts';
 import {bytes, processHref, uptime} from '@/lib/format.ts';
@@ -16,7 +16,7 @@ const COLUMNS: TableColumn<ProcessRow>[] = [
   {key: 'server', header: 'Server', width: pixel(90)},
   {key: 'state', header: 'Status', width: pixel(100), renderCell: row => (
     <HStack gap={2} vAlign="center">
-      <StatusDot variant={row.state === 'online' ? 'success' : 'error'} label={row.state} />
+      <LiveStatus variant={row.state === 'online' ? 'success' : 'error'} label={row.state} />
       <Text>{row.state}</Text>
     </HStack>
   )},

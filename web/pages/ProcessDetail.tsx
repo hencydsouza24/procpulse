@@ -6,10 +6,11 @@ import {Skeleton} from '@astryxdesign/core/Skeleton';
 import {useMediaQuery} from '@astryxdesign/core/hooks';
 import {VStack, HStack} from '@astryxdesign/core/Stack';
 import {Text, Heading} from '@astryxdesign/core/Text';
-import {StatusDot} from '@astryxdesign/core/StatusDot';
 import {Link} from '@astryxdesign/core/Link';
 import {Banner} from '@astryxdesign/core/Banner';
 import {MetadataList, MetadataListItem} from '@astryxdesign/core/MetadataList';
+import LiveNumber from '@/components/atoms/LiveNumber.tsx';
+import LiveStatus from '@/components/atoms/LiveStatus.tsx';
 import Controls from '@/components/organisms/Controls.tsx';
 import EventList from '@/components/organisms/EventList.tsx';
 import LogView from '@/components/organisms/LogView.tsx';
@@ -17,6 +18,7 @@ import ProcessCharts from '@/components/organisms/ProcessCharts.tsx';
 import ProcessSettings from '@/components/organisms/ProcessSettings.tsx';
 import {errorOf} from '@/api/client.ts';
 import {useIsAdmin, useProcess} from '@/api/queries.ts';
+import {usePageMotion} from '@/hooks/usePageMotion.ts';
 import {useRange} from '@/hooks/useRange.ts';
 import {appHref, uptime, versionLabel} from '@/lib/format.ts';
 
@@ -41,14 +43,14 @@ function Detail({server, id}: {server: string; id: number}) {
     <>
       {error && <Banner status="error" title={error} />}
       <HStack gap={2} vAlign="center">
-        <StatusDot variant={state === 'online' ? 'success' : 'error'} label={state} />
+        <LiveStatus variant={state === 'online' ? 'success' : 'error'} label={state} />
         <Heading level={1}>{p.name}</Heading>
         <Text color="secondary">{state} on {server}</Text>
       </HStack>
       {isAdmin && online && <Controls server={server} process={p} hasHelper={hasHelper} />}
       <MetadataList columns={isNarrow ? 'single' : 3}>
         <MetadataListItem label="Uptime">{uptime(p)}</MetadataListItem>
-        <MetadataListItem label="Restarts">{p.restarts}</MetadataListItem>
+        <MetadataListItem label="Restarts"><LiveNumber value={String(p.restarts)} /></MetadataListItem>
         <MetadataListItem label="PM2 id">{p.id}</MetadataListItem>
         <MetadataListItem label="Mode">{p.mode}</MetadataListItem>
         <MetadataListItem label="Script">{p.script}</MetadataListItem>
@@ -77,7 +79,7 @@ export default function ProcessDetail() {
     <Layout
       height="fill"
       content={
-        <LayoutContent role="main" padding={4}>
+        <LayoutContent role="main" padding={4} className={usePageMotion()}>
           <VStack gap={4}>
             <Link href="/">Back to overview</Link>
             <Detail key={`${server}/${id}`} server={server} id={Number(id)} />
