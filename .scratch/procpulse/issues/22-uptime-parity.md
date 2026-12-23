@@ -2,10 +2,10 @@
 
 **What to build:** Match PM2 webchecks.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Latency history chart
-- [ ] SSL expiry
-- [ ] Status code and body match
-- [ ] Retries before failing
-- [ ] Pause a check
+- [x] Latency history chart
+- [x] SSL expiry
+- [x] Status code and body match
+- [x] Retries before failing
+- [x] Pause a check

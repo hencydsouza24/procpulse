@@ -38,7 +38,13 @@ npx pm2 unlink && npx pm2 kill
 | `src/store.ts` | SQLite history, events, logs, profiles |
 | `src/alerts.ts`, `src/mcp.ts`, `src/admin.ts` | Alerts and checks, MCP and tokens, server keys and users |
 | `public/helper.mjs` | Helper run on monitored servers |
-| `web/` | React UI using [Astryx](https://github.com/meta/astryx) |
+| `src/dashboards.ts`, `src/updates.ts` | Saved dashboards, new release check |
+| `web/api/` | Requests: one hook per read (`queries.ts`) and per change (`mutations.ts`) |
+| `web/pages/` | One file per address, listed in `web/router.tsx` |
+| `web/components/` | Atoms, molecules, organisms and templates, built on [Astryx](https://github.com/meta/astryx) |
+| `web/stores/`, `web/hooks/` | App-wide state (Zustand), state kept in the address (nuqs) |
+
+To work on the UI with live reload, run `npm start`, then `npx vite web` in a second terminal.
 
 Follow `AGENTS.md` for UI work.
 

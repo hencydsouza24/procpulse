@@ -13,6 +13,26 @@ Admins get controls at the top. Restart, reload and stop are buttons; profiles, 
 
 Heap, event loop latency, active handles and active requests are collected by PM2 itself.
 
+## Alerts
+
+A rule watches for a process down, a server offline, a restart loop, CPU, memory, an exception or a custom metric.
+
+- **Where:** all servers and apps, or only the ones you pick.
+- **When:** optionally only after it lasts a number of seconds, with a wait before it alerts again.
+- **Also do:** restart or reload the app, or record a CPU or heap profile.
+
+An uptime check opens a website, API or port on a schedule. It can expect a status code or some text, retry before alerting, and warn about slow answers or a certificate that expires soon.
+
+Rules and checks can each send to a webhook (Slack, or anything that accepts a JSON POST, with an optional header), an email address and PagerDuty. A recovery message follows. Use **Test** to send a sample, and **Pause** to silence one without deleting it.
+
+Email needs `PROCPULSE_SMTP_URL` and `PROCPULSE_SMTP_FROM` in `.env`.
+
+## Links and updates
+
+The address holds the page, time range, tab and log search, so you can bookmark or share a view. Links from before 0.5 (`/#/logs`) still work.
+
+Admins see a notice when a new release is out. Procpulse asks GitHub every 6 hours; set `PROCPULSE_UPDATE_CHECK=off` to never ask.
+
 ## Limits today
 
 - Samples are stored about every 10 seconds, with events and logs, for `PROCPULSE_RETENTION_DAYS` (30). Logs are also capped at a million lines.
@@ -31,5 +51,6 @@ With the helper, admins can open the **Settings** tab on a process: memory limit
 
 - **Logs:** live tail of every server or one app, newest at the bottom, with search. Scroll up and it holds still until you press **Jump to newest**.
 - **Errors and profiles:** exceptions grouped by message and stack frame; profile downloads.
-- **Alerts and uptime:** rules (process down, server offline, restart loop, CPU, memory, exceptions, custom metrics) and HTTP or TCP checks. Each sends to its own webhook, and a recovery message follows.
+- **Dashboards:** your own charts, shared with everyone who can sign in. A chart draws CPU, memory, restarts or a custom metric for up to five apps, from any server, as lines or filled areas.
+- **Alerts and uptime:** see below.
 - A server marked offline keeps showing its last known values.

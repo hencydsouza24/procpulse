@@ -1,0 +1,61 @@
+import {keepPreviousData, queryOptions, useQuery, type UseQueryOptions} from '@tanstack/react-query';
+import {ApiError, client} from './client.ts';
+import type {
+  Check, CheckHistory, Dashboard, DashboardData, Issue, Key, LogLine, LogQuery, Me, MonitorEvent, ProcessDetail, Profile, Result, Rule, Server, Settings, Token, TrendData, User, Version,
+} from './types.ts';
+
+const LIVE = 2_000;
+const SLOW = 30_000;
+const HOUR = 60 * 60 * 1000;
+
+type Options<T> = Omit<UseQueryOptions<T>, 'queryKey' | 'queryFn'>;
+const get = async <T>(path: string, params?: object) => (await client.get<T>(path, {params})).data;
+/** The first part of every key is the resource, which is what mutations refresh. */
+const useGet = <T>(resource: string, path: string, params?: object, options?: Options<T>) =>
+  useQuery<T>({queryKey: params ? [resource, params] : [resource], queryFn: () => get<T>(path, params), refetchInterval: LIVE, ...options});
+
+/** null means signed out. */
+export const meQuery = queryOptions<Me | null>({
+  queryKey: ['me'],
+  queryFn: () => get<Me>('/me').catch(error => {
+    if (error instanceof ApiError && error.status === 401) return null;
+    throw error;
+  }),
+  staleTime: Infinity,
+});
+export const useMe = () => useQuery(meQuery);
+export const useIsAdmin = () => useMe().data?.role === 'admin';
+export const useSignInMethods = () => useGet<{sso: boolean; password: boolean}>('auth', '/auth', undefined, {refetchInterval: false});
+export const useVersion = () => useGet<Version>('version', '/version', undefined, {refetchInterval: HOUR});
+
+export const useServers = () => useGet<Server[]>('servers', '/servers');
+export const useProcess = (server: string, id: number, range: string) =>
+  useGet<ProcessDetail>('process', '/process', {server, id, range}, {placeholderData: keepPreviousData});
+export const useSettings = (server: string, id: number) => useQuery<Settings>({
+  queryKey: ['config', {server, id}],
+  queryFn: async () => {
+    const reply = await get<Result<Settings>>('/config', {server, id});
+    if (!reply.ok || !reply.data) throw new Error(reply.message ?? 'Could not read the settings');
+    return reply.data;
+  },
+  // Refreshing under the form would throw away what is being typed.
+  staleTime: Infinity, refetchOnMount: 'always', refetchOnWindowFocus: false, retry: false,
+});
+export const useTrends = (range: string) => useGet<TrendData>('trends', '/trends', {range}, {refetchInterval: SLOW, placeholderData: keepPreviousData});
+export const useEvents = () => useGet<MonitorEvent[]>('events', '/events');
+export const useLogs = (query: LogQuery) => useGet<LogLine[]>('logs', '/logs', query, {refetchInterval: query.until ? false : LIVE, placeholderData: keepPreviousData});
+export const useIssues = () => useGet<Issue[]>('issues', '/issues');
+export const useProfiles = () => useGet<Profile[]>('profiles', '/profiles');
+
+export const useRules = () => useGet<Rule[]>('alerts', '/alerts');
+export const useChecks = () => useGet<Check[]>('checks', '/checks');
+export const useCheckHistory = (id: number, range: string) => useGet<CheckHistory>('check', '/check', {id, range}, {refetchInterval: SLOW, placeholderData: keepPreviousData});
+export const useChannels = () => useGet<{email: boolean}>('channels', '/channels', undefined, {refetchInterval: false});
+
+export const useDashboards = () => useGet<Dashboard[]>('dashboards', '/dashboards', undefined, {refetchInterval: SLOW});
+export const useDashboard = (id: number | undefined, range: string) =>
+  useGet<DashboardData>('dashboard', '/dashboard', {id, range}, {enabled: id !== undefined, refetchInterval: SLOW, placeholderData: keepPreviousData});
+
+export const useKeys = () => useGet<Key[]>('keys', '/keys');
+export const useUsers = () => useGet<User[]>('users', '/users', undefined, {refetchInterval: SLOW});
+export const useTokens = () => useGet<Token[]>('tokens', '/tokens', undefined, {refetchInterval: SLOW});

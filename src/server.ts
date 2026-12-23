@@ -244,7 +244,9 @@ export async function start(opts: Options) {
         return reply(404, { msg: 'not found' })
       }
 
-      const asset = method === 'GET' && assets.get(path === '/' ? '/index.html' : path)
+      // Page addresses belong to the UI's router; anything that looks like a file must exist.
+      const isPage = !path.startsWith('/api/') && !path.startsWith('/assets/') && !extname(path)
+      const asset = method === 'GET' && assets.get(isPage ? '/index.html' : path)
       if (asset) return res.writeHead(200, { 'content-type': asset.type }).end(asset.body)
       reply(404, { msg: 'not found' })
     } catch (error) {

@@ -4,8 +4,8 @@
 
 **Blocked by:** 08, 10
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Grouped by stack with count and nearby logs
-- [ ] Alert on exception
-- [ ] @pm2/io need verified
+- [x] Grouped by stack with count and nearby logs
+- [x] Alert on exception
+- [x] @pm2/io need verified

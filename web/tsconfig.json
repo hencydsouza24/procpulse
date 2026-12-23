@@ -1,1 +1,9 @@
-{"compilerOptions":{"target":"es2023","lib":["es2023","dom"],"module":"esnext","moduleResolution":"bundler","jsx":"react-jsx","strict":true,"noEmit":true,"skipLibCheck":true,"allowImportingTsExtensions":true,"types":["vite/client"]},"include":["."],"exclude":["dist"]}
+{
+  "compilerOptions": {
+    "target": "es2023", "lib": ["es2023", "dom"], "module": "esnext", "moduleResolution": "bundler", "jsx": "react-jsx",
+    "strict": true, "noEmit": true, "skipLibCheck": true, "allowImportingTsExtensions": true, "types": ["vite/client"],
+    "paths": {"@/*": ["./*"]}
+  },
+  "include": ["."],
+  "exclude": ["dist"]
+}

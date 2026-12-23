@@ -6,7 +6,7 @@ Run this on each machine whose PM2 you want to watch:
 pm2 link <secret key> <public key> <server name> --info-node https://procpulse.example.com
 ```
 
-- Get the keys from **Server keys** in the dashboard: one per server, shown once, with the command ready to copy. The pair in `PROCPULSE_SECRET_KEY` and `PROCPULSE_PUBLIC_KEY` works too. Note the order: secret first.
+- Open **Servers** in the dashboard and name the server: it gives you the commands ready to copy, and shows when each part has connected. Every server gets its own key, shown once. The pair in `PROCPULSE_SECRET_KEY` and `PROCPULSE_PUBLIC_KEY` works too. Note the order: secret first.
 - Give every machine a **different** server name. Two machines with the same name overwrite each other.
 - The server appears within about 15 seconds.
 
@@ -17,11 +17,11 @@ Disconnect with `pm2 unlink`.
 PM2's own agent cannot stop, delete or configure processes, or report host CPU and disk. The helper does. After `pm2 link`, on the same machine (Node 22 or newer):
 
 ```sh
-curl -fsSLO https://procpulse.example.com/helper.mjs
-pm2 start helper.mjs --name procpulse-helper
+curl -fsSL https://procpulse.example.com/helper.mjs -o ~/procpulse-helper.mjs
+pm2 start ~/procpulse-helper.mjs --name procpulse-helper
 ```
 
-It reads the address and keys that `pm2 link` saved, only connects outward, and only runs `pm2 stop`, `pm2 delete`, `pm2 scale` and `pm2 restart` with a fixed list of options. After updating Procpulse, download it again and run `pm2 restart procpulse-helper`. Read the file before running it: it has the same rights over PM2 as you do.
+It reads the address and keys that `pm2 link` saved, only connects outward, and only runs `pm2 stop`, `pm2 delete`, `pm2 scale` and `pm2 restart` with a fixed list of options. When a new Procpulse brings a new helper, **Servers** marks it out of date and gives you the update command. Read the file before running it: it has the same rights over PM2 as you do.
 
 ## Things to know
 

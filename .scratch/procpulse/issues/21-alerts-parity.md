@@ -2,11 +2,11 @@
 
 **What to build:** Match PM2 alert options.
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Scope to chosen apps and servers
-- [ ] Above, below, equal
-- [ ] Email
-- [ ] Webhook headers
-- [ ] Action when fired: restart, reload, CPU or heap profile
-- [ ] Alert on check latency and SSL expiry
+- [x] Scope to chosen apps and servers
+- [x] Above, below, equal
+- [x] Email
+- [x] Webhook headers
+- [x] Action when fired: restart, reload, CPU or heap profile
+- [x] Alert on check latency and SSL expiry

@@ -14,7 +14,8 @@ Self-hosted monitoring for [PM2](https://github.com/Unitech/pm2). Your servers r
 - Restart events and uncaught exceptions with stack traces, grouped into issues
 - Restart, reload and reset from the browser; stop, start, delete and host CPU, memory and disk with the [helper](docs/connecting-servers.md#helper)
 - Live logs with search, and stored history (30 days by default)
-- Alerts and HTTP/TCP uptime checks, sent to Slack or any webhook
+- Alerts and HTTP/TCP uptime checks, sent to Slack or any webhook, email or PagerDuty; a rule can also restart or profile the app
+- Your own dashboards, shared with the team
 - An [MCP endpoint](docs/agents.md) so AI agents can read status and logs, and control processes if you allow it
 - Server keys, API tokens and users managed from the dashboard
 - Single sign-on (OIDC), or local logins, with admin and viewer roles, with lockout after repeated wrong passwords
@@ -68,9 +69,10 @@ To monitor other machines, [deploy with HTTPS](docs/deploying.md) first.
 | Server CPU, memory, disk (helper) | Working, checked with a real PM2 |
 | Live logs, search, stored history | Working |
 | Server keys, users, API tokens | Working |
-| Alerts and uptime checks | Tested with a local webhook, not real Slack |
+| Alerts and uptime checks | Tested with local stand-ins, not real Slack, email or PagerDuty |
+| Dashboards | Working |
 | MCP endpoint | Tested with the official SDK client |
-| Custom actions, CPU and heap profiling | Built, not checked with a real app using `@pm2/io` |
+| Custom actions, custom metrics, CPU and heap profiling | Working, checked with a real app using `@pm2/io` |
 | Tracing | Not built |
 
 Tickets live in [`.scratch/procpulse/issues`](.scratch/procpulse/issues).
