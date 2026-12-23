@@ -126,6 +126,31 @@ export function openStore(path: string, { retentionDays = 30, maxLogs = 1_000_00
         err: counts(logs, 'err'),
       }
     },
+    /**
+     * One process metric at a time on a shared axis of 60 steps. null means nothing was reported then.
+     * shortcut: restarts and custom metrics scan raw samples, add them to process_minutes if 30 days gets slow.
+     */
+    series(rangeMs: number) {
+      const bucket = Math.max(MINUTE, Math.floor(rangeMs / TREND_POINTS))
+      const first = Math.floor(Date.now() / bucket) - TREND_POINTS + 1
+      return {
+        at: Array.from({ length: TREND_POINTS }, (_, i) => (first + i) * bucket),
+        read(server: string, pid: number, name: string, metric: string) {
+          const custom = metric.startsWith('custom:') && metric.slice(7)
+          const rows = metric === 'cpu' || metric === 'memory'
+            ? db.prepare(`SELECT at / CAST(? AS INTEGER) AS step, SUM(${metric}) / SUM(n) AS value FROM process_minutes
+                WHERE at >= ? AND server = ? AND pid = ? AND name = ? GROUP BY step`).all(bucket, first * bucket, server, pid, name)
+            : db.prepare(`SELECT at / CAST(? AS INTEGER) AS step, MAX(at), restarts, metrics FROM samples
+                WHERE at >= ? AND server = ? AND pid = ? AND name = ? GROUP BY step`).all(bucket, first * bucket, server, pid, name)
+          const values: (number | null)[] = Array.from({ length: TREND_POINTS }, () => null)
+          for (const r of rows as any[]) {
+            const value = custom ? JSON.parse(r.metrics)[custom] : r.value ?? r.restarts
+            if (r.step - first < TREND_POINTS) values[r.step - first] = value ?? null
+          }
+          return values
+        },
+      }
+    },
     /** At most about 360 points, however long the range. */
     history(server: string, pid: number, name: string, rangeMs: number): Sample[] {
       const bucket = Math.max(1, Math.floor(rangeMs / 360))

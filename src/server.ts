@@ -11,6 +11,7 @@ import { createAlerts, type SmtpOptions } from './alerts.ts'
 import { createMcp } from './mcp.ts'
 import { RANGES } from './api.ts'
 import { createAdmin } from './admin.ts'
+import { createDashboards } from './dashboards.ts'
 
 export type Options = {
   publicKey: string; secretKey: string; dbPath: string; port: number
@@ -76,7 +77,7 @@ export async function start(opts: Options) {
     signOut: name => sessions.forEach((s, id) => { if (s.name === name && !s.role) sessions.delete(id) }),
     disconnect: key => connections.forEach((used, socket) => { if (used === key) socket.terminate() }),
   })
-  const features = [alerts.api, mcp.api, admin.api]
+  const features = [alerts.api, mcp.api, admin.api, createDashboards(store)]
   const authorized = (pub: unknown, sec: unknown, server?: string) =>
     (same(pub, opts.publicKey) && same(sec, opts.secretKey)) || admin.check(String(pub), String(sec), server)
 
