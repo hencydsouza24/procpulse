@@ -1,6 +1,6 @@
 {
   "name": "procpulse-agent",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "description": "Connects a PM2 app to Procpulse: requests, metrics, monitoring and controls",
   "type": "module",
   "exports": "./index.mjs",
