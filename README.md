@@ -38,7 +38,7 @@ cp .env.example .env
 Set `PROCPULSE_PUBLIC_KEY` (any name) and `PROCPULSE_SECRET_KEY` (`openssl rand -hex 32`) in `.env`, then:
 
 ```sh
-docker compose up -d --build     # or skip the build: set PROCPULSE_IMAGE=ghcr.io/hencydsouza24/procpulse:0.8.1 in .env and drop --build
+docker compose up -d --build     # or skip the build: set PROCPULSE_IMAGE=ghcr.io/hencydsouza24/procpulse:0.9.0 in .env and drop --build
 docker compose run --rm procpulse node src/user.ts alice admin   # asks for a password
 ```
 

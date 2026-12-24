@@ -52,8 +52,8 @@ export function createMcp({ store, monitor, tokens, traces, metrics, dashboards,
           if (error instanceof ApiError) return { error: error.message }
           throw error
         }
-        const result = await (async () => run(args))().catch(refused)
-        return { content: [{ type: 'text', text: JSON.stringify(result ?? null) }], isError: result === undefined }
+        const result: any = await (async () => run(args))().catch(refused)
+        return { content: [{ type: 'text', text: JSON.stringify(result ?? null) }], isError: result === undefined || Boolean(result?.error) || result?.ok === false }
       })
     /** Changes something, so it is refused without an admin token. */
     const change = (name: string, description: string, properties: Record<string, object>, required: string[], run: (args: any) => unknown, destructiveHint = false) =>

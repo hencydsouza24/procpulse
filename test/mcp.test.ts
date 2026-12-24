@@ -77,6 +77,8 @@ test('an agent is told where to start, which tools change things, and finds /llm
   await client.connect(new StreamableHTTPClientTransport(new URL(app.url + '/mcp'), { requestInit: { headers: { authorization: 'Bearer ' + token } } }))
   t.after(() => client.close())
   const { tools } = await client.listTools()
+  assert.equal((await client.callTool({ name: 'delete_item', arguments: { kind: 'alert', id: 1 } })).isError, true)
+  assert.ok(!(await client.callTool({ name: 'list_alerts', arguments: {} })).isError)
   const instructions = client.getInstructions()!
   for (const name of instructions.match(/\b[a-z]+_[a-z]+\b/g)!) assert.ok(tools.some(x => x.name === name), name)
   assert.deepEqual(tools.filter(x => !x.annotations?.readOnlyHint).map(x => x.name).sort(),
