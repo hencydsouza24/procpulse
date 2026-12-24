@@ -10,4 +10,4 @@ Replace the helper script as the main way in. Under PM2, one npm package gives r
 - [x] Leaves an app's own tracing alone
 - [x] Never switches a linked PM2 to another address by itself, and never sends to PM2 Plus
 - [x] Checked with PM2 7.1.4 on macOS and PM2 6.0.14 in a node:24.13.0 container
-- [ ] Published on npm (needs the owner's account)
+- [x] Published on npm, and by the release workflow from 0.8.1
