@@ -3,7 +3,7 @@ import {CodeBlock} from '@astryxdesign/core/CodeBlock';
 import {Text} from '@astryxdesign/core/Text';
 import {VStack} from '@astryxdesign/core/Stack';
 
-const Code = ({code}: {code: string}) => <CodeBlock code={code} size="sm" isWrapped width="100%" hasLanguageLabel={false} />;
+export const Code = ({code}: {code: string}) => <CodeBlock code={code} size="sm" isWrapped width="100%" hasLanguageLabel={false} />;
 export const INSTALL = 'npm install procpulse-agent';
 
 /** The whole setup for an app that PM2 runs: one package, four variables, one line of config. */

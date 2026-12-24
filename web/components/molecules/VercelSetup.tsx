@@ -1,9 +1,7 @@
-import {CodeBlock} from '@astryxdesign/core/CodeBlock';
 import {Collapsible} from '@astryxdesign/core/Collapsible';
 import {Text} from '@astryxdesign/core/Text';
 import {VStack} from '@astryxdesign/core/Stack';
-
-const Code = ({code}: {code: string}) => <CodeBlock code={code} size="sm" isWrapped width="100%" hasLanguageLabel={false} />;
+import {Code} from '@/components/molecules/PackageSetup.tsx';
 
 // The exporter is set in code, because @vercel/otel ignores the usual variables when Vercel's own collector is on.
 const FILE = `import { OTLPHttpJsonTraceExporter, registerOTel } from '@vercel/otel'
@@ -13,7 +11,7 @@ export function register() {
   registerOTel({
     serviceName: process.env.VERCEL_PROJECT_NAME,
     traceExporter: new OTLPHttpJsonTraceExporter({
-      url: \`\${process.env.KEYMETRICS_NODE}/v1/traces\`,
+      url: new URL('/v1/traces', process.env.KEYMETRICS_NODE).href,
       headers: { 'x-km-public': \`\${process.env.PM2_PUBLIC_KEY}\`, 'x-km-secret': \`\${process.env.PM2_SECRET_KEY}\` },
     }),
   })
@@ -31,7 +29,7 @@ export default function VercelSetup({publicKey = '<public key>', secretKey = '<s
         <Code code={`KEYMETRICS_NODE=${location.origin}\nPM2_PUBLIC_KEY=${publicKey}\nPM2_SECRET_KEY=${secretKey}`} />
         <Text>Save this as instrumentation.ts next to the app folder (inside src if you have one), then deploy:</Text>
         <Code code={FILE} />
-        <Text type="supporting" color="secondary">Its requests, errors and outgoing calls then show under Requests. If the file is already there, add only the traceExporter to it.</Text>
+        <Text type="supporting" color="secondary">Its requests, errors and outgoing calls then show under Requests, not as a server, because there is no PM2. If the file is already there, add the import and the traceExporter to it, and set the traceExporter only when KEYMETRICS_NODE is there.</Text>
       </VStack>
     </Collapsible>
   );

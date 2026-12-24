@@ -45,21 +45,21 @@ Vercel has no PM2, so the app sends its requests by itself, through Vercel's own
      registerOTel({
        serviceName: process.env.VERCEL_PROJECT_NAME,
        traceExporter: new OTLPHttpJsonTraceExporter({
-         url: `${process.env.KEYMETRICS_NODE}/v1/traces`,
+         url: new URL('/v1/traces', process.env.KEYMETRICS_NODE).href,
          headers: { 'x-km-public': `${process.env.PM2_PUBLIC_KEY}`, 'x-km-secret': `${process.env.PM2_SECRET_KEY}` },
        }),
      })
    }
    ```
 
-If the file is already there, add only the `traceExporter` to its `registerOTel` call.
+If the file is already there, add the import and the `traceExporter` to it. Set it only when the variables are there, so previews keep working: `traceExporter: process.env.KEYMETRICS_NODE ? new OTLPHttpJsonTraceExporter({ … }) : undefined`.
 
 - **Set the exporter in code, as above.** With only the `OTEL_EXPORTER_OTLP_…` variables, `@vercel/otel` sends nothing here once Vercel's own collector is on for the project.
 - Vercel's own tracing is not affected.
 - Leave the variables out of Preview, or previews are counted together with production.
 - Pages served from Vercel's cache run no code, so they are not counted. Routes on the edge runtime are listed as `GET (no route)`.
 - Logs and metrics are not sent. An [uptime check](dashboard.md) on the app's address works as for any other.
-- The key says **No PM2 server** under **Servers**, although it is in use.
+- The app is not listed as a server. **Servers** keeps saying **Waiting**, and later **No PM2 server** next to the key, although it is in use.
 - Procpulse has to be reachable from the internet.
 
 Checked with Next.js 16.5 and `@vercel/otel` 2.3 running locally, not yet in a real Vercel deployment.
