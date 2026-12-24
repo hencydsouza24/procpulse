@@ -4,10 +4,10 @@ Open **Servers** in the dashboard and name the server. It shows these steps with
 
 ## With the package
 
-For an app that PM2 runs, on Node 22.15 or newer. In the app's folder (use the version of your Procpulse):
+For an app that PM2 runs, on Node 22.15 or newer. In the app's folder:
 
 ```sh
-npm install https://github.com/hencydsouza24/procpulse/releases/download/v0.8.0/procpulse-agent.tgz
+npm install procpulse-agent
 ```
 
 In its `.env`, or in the container's environment:

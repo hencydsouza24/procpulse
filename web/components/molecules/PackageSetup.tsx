@@ -2,10 +2,9 @@ import {Collapsible} from '@astryxdesign/core/Collapsible';
 import {CodeBlock} from '@astryxdesign/core/CodeBlock';
 import {Text} from '@astryxdesign/core/Text';
 import {VStack} from '@astryxdesign/core/Stack';
-import {version} from '../../../package.json';
 
 const Code = ({code}: {code: string}) => <CodeBlock code={code} size="sm" isWrapped width="100%" hasLanguageLabel={false} />;
-export const INSTALL = `npm install https://github.com/hencydsouza24/procpulse/releases/download/v${version}/procpulse-agent.tgz`;
+export const INSTALL = 'npm install procpulse-agent';
 
 /** The whole setup for an app that PM2 runs: one package, four variables, one line of config. */
 export default function PackageSetup({publicKey = '<public key>', secretKey = '<secret key>', server = '<server name>'}: {publicKey?: string; secretKey?: string; server?: string}) {

@@ -39,7 +39,7 @@ npx pm2 unlink && npx pm2 kill
 | `src/modules/monitor/`, `src/modules/store/` | What servers report now, and the SQLite history of it |
 | `src/user.ts` | Command that adds a user |
 | `public/helper.mjs` | Helper run on monitored servers |
-| `agent/` | The `procpulse-agent` package. Its version must match the release; the release workflow attaches it. The helper is copied in when it is packed |
+| `agent/` | The `procpulse-agent` package. Its version must match the release; the release workflow publishes it on npm. The helper is copied in when it is packed |
 | `web/api/` | Requests: one hook per read (`queries.ts`) and per change (`mutations.ts`) |
 | `web/pages/` | One file per address, listed in `web/router.tsx` |
 | `web/components/` | Atoms, molecules, organisms and templates, built on [Astryx](https://github.com/meta/astryx) |
@@ -51,7 +51,9 @@ Follow `AGENTS.md` for UI work.
 
 ## Releasing
 
-Push a tag such as `v0.1.0`. The `release` workflow tests, publishes amd64 and arm64 images to `ghcr.io/hencydsouza24/procpulse`, and creates a GitHub release.
+Push a tag such as `v0.1.0`. The `release` workflow tests, publishes amd64 and arm64 images to `ghcr.io/hencydsouza24/procpulse`, creates a GitHub release and publishes `procpulse-agent` on npm. Set the same version in `package.json` and `agent/package.json` first; npm never accepts a version twice.
+
+npm publishing uses a trusted publisher instead of a token: repository `hencydsouza24/procpulse`, workflow `release.yml`, with `npm publish` allowed, in the package settings on npmjs.com.
 
 ## Motion
 
