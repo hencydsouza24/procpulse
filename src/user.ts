@@ -22,7 +22,7 @@ function askHidden(question: string) {
 
 const password = process.env.PROCPULSE_PASSWORD ?? await askHidden('Password (12+ characters): ')
 try {
-  await addUser(process.env.PROCPULSE_DB || 'procpulse.db', name, password, role as Role)
+  await addUser({ databaseUrl: process.env.DATABASE_URL || undefined, dbPath: process.env.PROCPULSE_DB || 'procpulse.db' }, name, password, role as Role)
   console.log(`Saved ${role} ${name}`)
 } catch (error) {
   console.error((error as Error).message)

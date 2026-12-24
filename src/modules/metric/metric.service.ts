@@ -1,6 +1,8 @@
 // Numbers apps report through OpenTelemetry, kept per minute.
 import type { Span } from '../../config/ranges.ts'
-import { axis, type Store } from '../store/store.service.ts'
+import type { Db } from '../db/db.service.ts'
+import { every } from '../db/every.ts'
+import { axis } from '../store/store.service.ts'
 import type { Point } from './otlp.ts'
 
 const MINUTE = 60_000
@@ -14,27 +16,29 @@ const FORGET_MS = 2 * DAY
 
 type Series = { id: number; service: string; name: string; unit: string; kind: 'value' | 'rate'; labels: string; latest: number }
 
-export function createMetricService({ db }: Store, { retentionDays = 30 } = {}) {
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS metric_series (id INTEGER PRIMARY KEY AUTOINCREMENT, service TEXT, name TEXT, unit TEXT, kind TEXT, labels TEXT, UNIQUE (service, name, labels));
-    CREATE TABLE IF NOT EXISTS metric_points (series INTEGER, at INTEGER, total REAL, n INTEGER, PRIMARY KEY (series, at)) WITHOUT ROWID;
-  `)
-  const find = db.prepare('SELECT id FROM metric_series WHERE service = ? AND name = ? AND labels = ?')
-  const count = db.prepare('SELECT COUNT(*) AS n FROM metric_series WHERE service = ?')
-  const create = db.prepare('INSERT INTO metric_series (service, name, unit, kind, labels) VALUES (?, ?, ?, ?, ?)')
-  const addPoint = db.prepare('INSERT INTO metric_points VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET total = total + excluded.total, n = n + excluded.n')
-
+export async function createMetricService(db: Db, { retentionDays = 30 } = {}) {
   const startedAt = Date.now()
   const totals = new Map<string, { value: number; count: number; seen: number }>()
   const full = new Set<string>()
+  /** The series of each service, by name and labels, so that a point need not look its series up. */
+  const known = new Map<string, Map<string, number>>()
+  const learn = (service: string, name: string, labels: string, id: number) => {
+    const own = known.get(service) ?? new Map<string, number>()
+    known.set(service, own.set(JSON.stringify([name, labels]), id))
+  }
 
-  const record = (p: Point, name: string, unit: string, kind: Series['kind'], total: number, n: number) => {
-    let id = (find.get(p.service, name, p.labels) as { id: number } | undefined)?.id
+  type Found = { p: Point; name: string; unit: string; kind: Series['kind']; total: number; n: number }
+  const record = async ({ p, name, unit, kind, total, n }: Found) => {
+    let id = known.get(p.service)?.get(JSON.stringify([name, p.labels]))
     if (id === undefined) {
-      if ((count.get(p.service) as { n: number }).n >= MAX_SERIES) return void full.add(p.service)
-      id = Number(create.run(p.service, name, unit, kind, p.labels).lastInsertRowid)
+      if ((known.get(p.service)?.size ?? 0) >= MAX_SERIES) return void full.add(p.service)
+      // It exists already when two reports with the same new series arrive together.
+      const added = await db.get<{ id: number }>(`INSERT INTO metric_series (service, name, unit, kind, labels) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (service, name, labels) DO UPDATE SET unit = excluded.unit RETURNING id`, p.service, name, unit, kind, p.labels)
+      id = added!.id
+      learn(p.service, name, p.labels, id)
     }
-    addPoint.run(id, Math.floor(p.at / MINUTE) * MINUTE, total, n)
+    db.add('metric_points', { series: id, at: Math.floor(p.at / MINUTE) * MINUTE }, { total, n })
   }
   /** What was added since the last report, or undefined when that cannot be known. */
   const added = ({ running, value, count }: Point) => {
@@ -48,67 +52,67 @@ export function createMetricService({ db }: Store, { retentionDays = 30 } = {}) 
     return { value: value - before.value, count: count - before.count }
   }
 
-  const prune = () => {
-    const cutoff = Date.now() - retentionDays * DAY
-    const old = db.prepare('DELETE FROM metric_points WHERE series = ? AND at < ?')
-    for (const { id } of db.prepare('SELECT id FROM metric_series').all() as { id: number }[]) old.run(id, cutoff)
-    db.exec('DELETE FROM metric_series WHERE NOT EXISTS (SELECT 1 FROM metric_points WHERE series = metric_series.id)')
+  const prune = async () => {
+    const cutoff = Math.floor(Date.now() - retentionDays * DAY)
+    await db.flush()
+    for (const { id } of await db.all<{ id: number }>('SELECT id FROM metric_series')) await db.run('DELETE FROM metric_points WHERE series = ? AND at < ?', id, cutoff)
+    await db.run('DELETE FROM metric_series WHERE NOT EXISTS (SELECT 1 FROM metric_points WHERE series = metric_series.id)')
+    const left = await db.all<Series>('SELECT id, service, name, labels FROM metric_series')
+    known.clear()
+    for (const s of left) learn(s.service, s.name, s.labels, s.id)
     for (const [key, t] of totals) if (Date.now() - t.seen > FORGET_MS) totals.delete(key)
     full.clear()
   }
-  prune()
-  const timer = setInterval(prune, 60 * MINUTE)
+  await prune()
 
   return {
-    add(points: Point[]) {
-      db.exec('BEGIN')
-      try {
-        for (const p of points) {
-          if (p.kind === 'gauge') { record(p, p.name, p.unit, 'value', p.value, 1); continue }
-          const fresh = added(p)
-          if (!fresh) continue
-          if (p.kind === 'counter') { record(p, p.name, p.unit, 'rate', fresh.value, 1); continue }
-          // shortcut: only the average of a histogram; add percentiles from its buckets when someone needs them.
-          if (fresh.count > 0) record(p, p.name, p.unit, 'value', fresh.value, fresh.count)
-          record(p, `${p.name} (count)`, '', 'rate', fresh.count, 1)
-        }
-        db.exec('COMMIT')
-      } catch (error) {
-        db.exec('ROLLBACK')
-        throw error
-      }
+    async add(points: Point[]) {
+      // Running totals are compared before anything waits, so reports that arrive together keep their order.
+      const found = points.flatMap((p): Found[] => {
+        if (p.kind === 'gauge') return [{ p, name: p.name, unit: p.unit, kind: 'value', total: p.value, n: 1 }]
+        const fresh = added(p)
+        if (!fresh) return []
+        if (p.kind === 'counter') return [{ p, name: p.name, unit: p.unit, kind: 'rate', total: fresh.value, n: 1 }]
+        // shortcut: only the average of a histogram; add percentiles from its buckets when someone needs them.
+        const count: Found = { p, name: `${p.name} (count)`, unit: '', kind: 'rate', total: fresh.count, n: 1 }
+        return fresh.count > 0 ? [{ p, name: p.name, unit: p.unit, kind: 'value', total: fresh.value, n: fresh.count }, count] : [count]
+      })
+      for (const f of found) await record(f)
     },
-    list() {
-      const series = db.prepare(`SELECT s.*, (SELECT CASE s.kind WHEN 'rate' THEN total ELSE total / n END FROM metric_points WHERE series = s.id ORDER BY at DESC LIMIT 1) AS latest
-        FROM metric_series s ORDER BY service, name, labels`).all() as Series[]
+    async list() {
+      await db.flush()
+      const series = await db.all<Series>(`SELECT s.*, (SELECT CASE s.kind WHEN 'rate' THEN total ELSE total / n END FROM metric_points WHERE series = s.id ORDER BY at DESC LIMIT 1) AS latest
+        FROM metric_series s ORDER BY service, name, labels`)
       return { services: [...new Set(series.map(s => s.service))].map(name => ({ name, isFull: full.has(name) })), series }
     },
     /** Each series on a shared axis of 60 steps. null means nothing was reported then. */
-    read(ids: number[], span: Span) {
+    async read(ids: number[], span: Span) {
+      await db.flush()
       const { bucket, first, start, end, at } = axis(span)
       // A rate is per minute, and there is one row for each minute that reported.
-      const rows = db.prepare(`SELECT at / CAST(? AS INTEGER) AS step, SUM(total) / CASE (SELECT kind FROM metric_series WHERE id = series) WHEN 'rate' THEN COUNT(*) ELSE SUM(n) END AS value
-        FROM metric_points WHERE series = ? AND at BETWEEN ? AND ? GROUP BY step`)
-      const values = ids.map(id => {
+      const values = await Promise.all(ids.map(async id => {
+        const rows = await db.all<{ step: number; value: number }>(`SELECT at / CAST(? AS BIGINT) AS step, SUM(total) / CASE (SELECT kind FROM metric_series WHERE id = ?) WHEN 'rate' THEN COUNT(*) ELSE SUM(n) END AS value
+          FROM metric_points WHERE series = ? AND at BETWEEN ? AND ? GROUP BY step`, bucket, id, id, start, end)
         const line: (number | null)[] = at.map(() => null)
-        for (const r of rows.all(bucket, id, start, end) as { step: number; value: number }[]) line[r.step - first] = r.value
+        for (const r of rows) line[r.step - first] = r.value
         return line
-      })
+      }))
       return { at, ids, values }
     },
     /** Each series of a metric with its last full minute; one still running would make every rate look low. */
-    lastMinute(name: string) {
+    async lastMinute(name: string) {
+      await db.flush()
       const now = Math.floor(Date.now() / MINUTE) * MINUTE
-      return db.prepare(`SELECT s.id, s.service, s.labels, s.kind, CASE s.kind WHEN 'rate' THEN p.total ELSE p.total / p.n END AS value FROM metric_series s
-        JOIN metric_points p ON p.series = s.id AND p.at = (SELECT MAX(at) FROM metric_points WHERE series = s.id AND at < ? AND at >= ?) WHERE s.name = ?`)
-        .all(now, now - FRESH_MS, name) as (Pick<Series, 'id' | 'service' | 'labels' | 'kind'> & { value: number })[]
+      return db.all<Pick<Series, 'id' | 'service' | 'labels' | 'kind'> & { value: number }>(`SELECT s.id, s.service, s.labels, s.kind, CASE s.kind WHEN 'rate' THEN p.total ELSE p.total / p.n END AS value FROM metric_series s
+        JOIN metric_points p ON p.series = s.id AND p.at = (SELECT MAX(at) FROM metric_points WHERE series = s.id AND at < ? AND at >= ?) WHERE s.name = ?`,
+        now, now - FRESH_MS, name)
     },
     /** How to write the numbers of one series. */
-    describe(id: number) {
-      const s = db.prepare('SELECT unit, kind FROM metric_series WHERE id = ?').get(id) as Pick<Series, 'unit' | 'kind'> | undefined
+    async describe(id: number) {
+      const s = await db.get<Pick<Series, 'unit' | 'kind'>>('SELECT unit, kind FROM metric_series WHERE id = ?', id)
       return { unit: s?.unit ?? '', isRate: s?.kind === 'rate' }
     },
-    close: () => clearInterval(timer),
+    close: every(60 * MINUTE, prune),
   }
 }
-export type MetricService = ReturnType<typeof createMetricService>
+export type MetricService = Awaited<ReturnType<typeof createMetricService>>

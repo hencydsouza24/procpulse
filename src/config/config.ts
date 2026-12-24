@@ -30,6 +30,7 @@ export const config: Options = {
   publicKey, secretKey, publicUrl, oidc, smtp,
   releasesUrl: env.PROCPULSE_UPDATE_CHECK === 'off' ? undefined : RELEASES_URL,
   retentionDays: Number(env.PROCPULSE_RETENTION_DAYS) || undefined,
+  databaseUrl: env.DATABASE_URL || undefined,
   dbPath: env.PROCPULSE_DB || 'procpulse.db',
   host: env.HOST,
   port: Number(env.PORT || 4000),

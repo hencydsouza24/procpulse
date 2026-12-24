@@ -6,13 +6,13 @@ const target = (body: any) => [String(body?.server), Number(body?.id)] as const
 
 export const createMonitorController = (monitor: Monitor) => ({
   servers: (): Reply => [200, monitor.servers()],
-  process({ text, number, span }: Context): Reply {
-    const found = monitor.process(text('server') ?? '', number('id') ?? NaN, span())
+  async process({ text, number, span }: Context): Promise<Reply> {
+    const found = await monitor.process(text('server') ?? '', number('id') ?? NaN, span())
     if (!found) throw new ApiError(404, 'no such process')
     return [200, found]
   },
-  remove({ body }: Context): Reply {
-    monitor.remove(String(body?.name), Boolean(body?.deleteHistory))
+  async remove({ body }: Context): Promise<Reply> {
+    await monitor.remove(String(body?.name), Boolean(body?.deleteHistory))
     return [200, {}]
   },
   async control({ body, user }: Context): Promise<Reply> {

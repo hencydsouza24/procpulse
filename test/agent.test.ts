@@ -25,9 +25,10 @@ function machine(t: any) {
 
 async function within<T>(seconds: number, read: () => Promise<T> | T, ok: (value: T) => boolean): Promise<T> {
   for (let i = 0; i < seconds * 2; i++) {
+    // Waits first: starting PM2 blocks this process, and meanwhile the server may have closed the connection.
+    await new Promise(resolve => setTimeout(resolve, 500))
     const value = await read()
     if (ok(value)) return value
-    await new Promise(resolve => setTimeout(resolve, 500))
   }
   assert.fail('not reached: ' + JSON.stringify(await read()))
 }

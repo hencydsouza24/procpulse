@@ -31,7 +31,7 @@ export type Controllers = {
   logs: LogService
   alert: Watch
   check: Watch
-  checks: ReturnType<typeof createChecks>
+  checks: Awaited<ReturnType<typeof createChecks>>
   notifier: Notifier
   updates: Updates
   hasSso: boolean
@@ -89,7 +89,7 @@ export const apiRoutes = ({ auth, user, key, token, monitor, app, store, dashboa
   'GET /api/trends': store.trends,
   'GET /api/issues': store.issues,
   'GET /api/logs': store.logs,
-  'GET /api/log-apps': () => [200, logs.apps()],
+  'GET /api/log-apps': async () => [200, await logs.apps()],
   'GET /api/profiles': store.profiles,
   'GET /api/profile': adminOnly(store.downloadProfile),
   'DELETE /api/profile': store.removeProfile,
@@ -109,6 +109,6 @@ export const apiRoutes = ({ auth, user, key, token, monitor, app, store, dashboa
 
   ...watchRoutes('/api/alerts', alert),
   ...watchRoutes('/api/checks', check),
-  'GET /api/check': ({ number, span }) => [200, { points: checks.history(number('id') ?? NaN, span('24h')) }],
+  'GET /api/check': async ({ number, span }) => [200, { points: await checks.history(number('id') ?? NaN, span('24h')) }],
   'GET /api/channels': () => [200, { email: notifier.hasEmail }],
 })

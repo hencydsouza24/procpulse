@@ -13,6 +13,7 @@ PROCPULSE_PUBLIC_KEY=dev PROCPULSE_SECRET_KEY=dev-secret npm start
 
 ```sh
 npm test
+TEST_DATABASE_URL=postgres://postgres:pw@127.0.0.1:5432/postgres npm test   # the same tests on Postgres; each makes and drops its own database
 npm run typecheck
 ```
 
@@ -36,7 +37,8 @@ npx pm2 unlink && npx pm2 kill
 | `src/config/` | Everything read from the environment |
 | `src/routes/index.ts` | Every API address, and who may use it |
 | `src/modules/<feature>/` | One folder per feature: `*.service.ts` does the work, `*.controller.ts` answers requests |
-| `src/modules/monitor/`, `src/modules/store/` | What servers report now, and the SQLite history of it |
+| `src/modules/monitor/`, `src/modules/store/` | What servers report now, and the history of it |
+| `src/modules/db/` | The one way to the database. Write each query once, so that it runs in SQLite and in Postgres; tables are in `schema.ts` |
 | `src/user.ts` | Command that adds a user |
 | `public/helper.mjs` | Helper run on monitored servers |
 | `agent/` | The `procpulse-agent` package. Its version must match the release; the release workflow publishes it on npm. The helper is copied in when it is packed |

@@ -2,8 +2,7 @@
 import type { Span } from '../../config/ranges.ts'
 import type { Channel, Notifier } from '../notification/notification.service.ts'
 import { atLeast, createWatches, isWebUrl } from '../notification/watch.service.ts'
-import { addColumn } from '../store/addColumn.ts'
-import type { Store } from '../store/store.service.ts'
+import type { Db } from '../db/db.service.ts'
 import { certificateExpiry, probe, type Probe, type Target } from './probe.ts'
 
 /** 0 or empty turns each of the options off; status 0 accepts anything below 400. */
@@ -20,12 +19,7 @@ function problem(v: any) {
   if (!atLeast(v.interval, 0.2) || !atLeast(v.timeout, 0.1)) return 'interval and timeout are in seconds'
 }
 
-export function createChecks({ db }: Store, notifier: Notifier) {
-  db.exec('CREATE TABLE IF NOT EXISTS uptime_checks (id INTEGER PRIMARY KEY, name TEXT, kind TEXT, target TEXT, interval REAL, timeout REAL, webhook TEXT)')
-  for (const name of ['status', 'retries', 'maxLatency', 'sslDays']) addColumn(db, 'uptime_checks', name, 'REAL DEFAULT 0')
-  addColumn(db, 'uptime_checks', 'body', "TEXT DEFAULT ''")
-  const addSample = db.prepare('INSERT INTO check_samples VALUES (?, ?, ?, ?)')
-
+export async function createChecks(db: Db, notifier: Notifier) {
   const checked = new Map<number, number>()
   const probing = new Set<number>()
   const last = new Map<number, Probe & { at: number; latency: number }>()
@@ -42,10 +36,10 @@ export function createChecks({ db }: Store, notifier: Notifier) {
       certificates.set(check.id, { checkedAt: Date.now(), expires: await certificateExpiry(check.target) })
     }
     // The check may have been deleted or paused while it ran.
-    if (closed || !db.prepare('SELECT 1 FROM uptime_checks WHERE id = ? AND NOT paused').get(check.id)) return
+    if (closed || !checks.active().some(c => c.id === check.id)) return
     const at = Date.now()
     last.set(check.id, { at, ok, detail, latency })
-    addSample.run(check.id, at, Number(ok), latency)
+    db.insert('check_samples', { check_id: check.id, at, ok: Number(ok), latency })
     const failed = ok ? 0 : (failures.get(check.id) ?? 0) + 1
     failures.set(check.id, failed)
     const subject = { server: 'uptime', process: check.name, processId: -1 }
@@ -59,8 +53,28 @@ export function createChecks({ db }: Store, notifier: Notifier) {
     }
   }
 
+  const checks = await createWatches<Check>(db, notifier, {
+    table: 'uptime_checks',
+    key: 'check',
+    columns: ['kind', 'target', 'interval', 'timeout', 'status', 'body', 'retries', 'maxLatency', 'sslDays'],
+    lists: [],
+    defaults: { interval: 60, timeout: 10, status: 0, retries: 0, maxLatency: 0, sslDays: 0 },
+    clean(v) { v.body = String(v.body ?? '').slice(0, 500) },
+    problem,
+    async describe(id) {
+      await db.flush()
+      const { uptime } = await db.get('SELECT AVG(ok) AS uptime FROM check_samples WHERE check_id = ? AND at >= ?', id, Date.now() - DAY_MS)
+      return { last: last.get(id), sslExpires: certificates.get(id)?.expires, uptime }
+    },
+    changed(id) { for (const map of [failures, checked, certificates]) map.delete(id) },
+    async removed(id) {
+      await db.flush()
+      await db.run('DELETE FROM check_samples WHERE check_id = ?', id)
+      last.delete(id)
+    },
+  })
   const timer = setInterval(() => {
-    for (const check of db.prepare('SELECT * FROM uptime_checks WHERE NOT paused').all() as Check[]) {
+    for (const check of checks.active()) {
       if (probing.has(check.id) || Date.now() - (checked.get(check.id) ?? 0) < check.interval * 1000) continue
       probing.add(check.id)
       checked.set(check.id, Date.now())
@@ -69,27 +83,13 @@ export function createChecks({ db }: Store, notifier: Notifier) {
   }, TICK_MS)
 
   return {
-    checks: createWatches(db, notifier, {
-      table: 'uptime_checks',
-      key: 'check',
-      columns: ['kind', 'target', 'interval', 'timeout', 'status', 'body', 'retries', 'maxLatency', 'sslDays'],
-      lists: [],
-      defaults: { interval: 60, timeout: 10, status: 0, retries: 0, maxLatency: 0, sslDays: 0 },
-      clean(v) { v.body = String(v.body ?? '').slice(0, 500) },
-      problem,
-      describe: id => ({
-        last: last.get(id), sslExpires: certificates.get(id)?.expires,
-        uptime: (db.prepare('SELECT AVG(ok) AS uptime FROM check_samples WHERE check_id = ? AND at >= ?').get(id, Date.now() - DAY_MS) as any).uptime,
-      }),
-      changed(id) { for (const map of [failures, checked, certificates]) map.delete(id) },
-      removed(id) {
-        db.prepare('DELETE FROM check_samples WHERE check_id = ?').run(id)
-        last.delete(id)
-      },
-    }),
+    checks,
     /** At most about 360 points. MIN(ok): a point covering several checks is bad when any of them failed. */
-    history: (id: number, { from, to }: Span) => db.prepare(`SELECT MAX(at) AS at, ROUND(AVG(latency)) AS latency, MIN(ok) AS ok FROM check_samples
-      WHERE check_id = ? AND at BETWEEN ? AND ? GROUP BY at / CAST(? AS INTEGER) ORDER BY 1`).all(id, from, to, Math.max(1, Math.floor((to - from) / 360))),
+    async history(id: number, { from, to }: Span) {
+      await db.flush()
+      return db.all(`SELECT MAX(at) AS at, ROUND(AVG(latency)) AS latency, MIN(ok) AS ok FROM check_samples
+      WHERE check_id = ? AND at BETWEEN ? AND ? GROUP BY at / CAST(? AS BIGINT) ORDER BY 1`, id, from, to, Math.max(1, Math.floor((to - from) / 360)))
+    },
     close() {
       closed = true
       clearInterval(timer)

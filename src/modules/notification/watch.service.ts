@@ -1,7 +1,6 @@
 // A watch is a saved alert rule or uptime check: both are stored, edited, paused and tested the same way.
-import type { DatabaseSync } from 'node:sqlite'
+import type { Db } from '../db/db.service.ts'
 import { ApiError } from '../errors/ApiError.ts'
-import { addColumn } from '../store/addColumn.ts'
 import type { Channel, Notifier } from './notification.service.ts'
 
 const SHARED = ['name', 'webhook', 'email', 'headers', 'pagerduty', 'paused']
@@ -24,23 +23,23 @@ type Kind = {
   clean(v: any): void
   /** What is wrong with it, if anything. */
   problem(v: any): string | undefined
-  describe?(id: number): object
+  describe?(id: number): Promise<object>
   beforeSave?(): void
   changed?(id: number): void
-  removed?(id: number): void
+  removed?(id: number): Promise<unknown>
 }
 
-/** The table must already exist. */
-export function createWatches(db: DatabaseSync, notifier: Notifier, kind: Kind) {
+export async function createWatches<T extends { id: number }>(db: Db, notifier: Notifier, kind: Kind) {
   const { table, lists } = kind
-  addColumn(db, table, 'email', "TEXT DEFAULT ''")
-  addColumn(db, table, 'headers', "TEXT DEFAULT '{}'")
-  addColumn(db, table, 'pagerduty', "TEXT DEFAULT ''")
-  addColumn(db, table, 'paused', 'REAL DEFAULT 0')
   const columns = [...SHARED, ...kind.columns]
-  const find = (id: number) => db.prepare(`SELECT * FROM ${table} WHERE id = ?`).get(id) as any
+  const find = (id: number) => db.get(`SELECT * FROM ${table} WHERE id = ?`, id)
+  // Kept in memory, because they are looked at several times a second.
+  let active: T[] = []
+  const load = async () => { active = await db.all<T>(`SELECT * FROM ${table} WHERE paused = 0`) }
+  await load()
   const parsed = (row: any) => Object.fromEntries(lists.map(c => [c, JSON.parse(row[c])]))
-  const changed = (id: number) => {
+  const changed = async (id: number) => {
+    await load()
     notifier.forget(`${kind.key} ${id}`)
     kind.changed?.(id)
   }
@@ -56,12 +55,14 @@ export function createWatches(db: DatabaseSync, notifier: Notifier, kind: Kind) 
   }
 
   return {
-    list: () => (db.prepare(`SELECT id, webhook != '' AS hasWebhook, pagerduty != '' AS hasPagerduty, ${columns.filter(c => !SECRET.includes(c))} FROM ${table} ORDER BY id`).all() as any[])
-      .map(r => ({ ...r, hasWebhook: Boolean(r.hasWebhook), hasPagerduty: Boolean(r.hasPagerduty), paused: Boolean(r.paused), ...parsed(r), ...kind.describe?.(r.id) })),
+    /** Those that are not paused. */
+    active: () => active,
+    list: async () => Promise.all((await db.all(`SELECT id, webhook != '' AS hasWebhook, pagerduty != '' AS hasPagerduty, ${columns.filter(c => !SECRET.includes(c))} FROM ${table} ORDER BY id`))
+      .map(async r => ({ ...r, hasWebhook: Boolean(r.hasWebhook), hasPagerduty: Boolean(r.hasPagerduty), paused: Boolean(r.paused), ...parsed(r), ...await kind.describe?.(r.id) }))),
 
     /** Adds one, or changes the one whose id is given. */
-    save(input: any) {
-      const old = input?.id === undefined ? undefined : find(Number(input.id))
+    async save(input: any) {
+      const old = input?.id === undefined ? undefined : await find(Number(input.id))
       if (input?.id !== undefined && !old) throw new ApiError(404, 'it no longer exists')
       // What an edit leaves out stays as it was, so secrets need not be typed again.
       const kept = old && { ...old, headers: JSON.parse(old.headers), ...parsed(old) }
@@ -75,22 +76,26 @@ export function createWatches(db: DatabaseSync, notifier: Notifier, kind: Kind) 
       if (wrong) throw new ApiError(400, wrong)
       kind.beforeSave?.()
       const values = columns.map(c => v[c])
-      if (!old) return { id: Number(db.prepare(`INSERT INTO ${table} (${columns}) VALUES (${columns.map(() => '?')})`).run(...values).lastInsertRowid) }
-      db.prepare(`UPDATE ${table} SET ${columns.map(c => `${c} = ?`)} WHERE id = ?`).run(...values, old.id)
-      changed(old.id)
+      if (!old) {
+        const added = await db.get<{ id: number }>(`INSERT INTO ${table} (${columns}) VALUES (${columns.map(() => '?')}) RETURNING id`, ...values)
+        await load()
+        return { id: added!.id }
+      }
+      await db.run(`UPDATE ${table} SET ${columns.map(c => `${c} = ?`)} WHERE id = ?`, ...values, old.id)
+      await changed(old.id)
       return { id: old.id as number }
     },
-    remove(id: number) {
-      db.prepare(`DELETE FROM ${table} WHERE id = ?`).run(id)
-      changed(id)
-      kind.removed?.(id)
+    async remove(id: number) {
+      await db.run(`DELETE FROM ${table} WHERE id = ?`, id)
+      await changed(id)
+      await kind.removed?.(id)
     },
-    pause(id: number, paused: boolean) {
-      db.prepare(`UPDATE ${table} SET paused = ? WHERE id = ?`).run(Number(paused), id)
-      changed(id)
+    async pause(id: number, paused: boolean) {
+      await db.run(`UPDATE ${table} SET paused = ? WHERE id = ?`, Number(paused), id)
+      await changed(id)
     },
     async test(id: number) {
-      const row = find(id) as (Channel & { name: string }) | undefined
+      const row = await find(id) as (Channel & { name: string }) | undefined
       if (!row) throw new ApiError(404, 'it no longer exists')
       if (!row.webhook && !row.email && !row.pagerduty) throw new ApiError(400, 'it sends no messages')
       const problems = await notifier.deliver(row, `Test from Procpulse: "${row.name}" can reach you.`)
@@ -98,4 +103,4 @@ export function createWatches(db: DatabaseSync, notifier: Notifier, kind: Kind) 
     },
   }
 }
-export type Watches = ReturnType<typeof createWatches>
+export type Watches = Awaited<ReturnType<typeof createWatches>>

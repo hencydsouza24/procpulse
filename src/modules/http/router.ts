@@ -42,7 +42,7 @@ export function sendJson(res: ServerResponse, status: number, body: unknown, hea
   res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers }).end(JSON.stringify(body))
 }
 
-type Tables = { open: Routes<PublicContext>; api: Routes; currentUser(req: IncomingMessage): User | undefined }
+type Tables = { open: Routes<PublicContext>; api: Routes; currentUser(req: IncomingMessage): Promise<User | undefined> }
 
 /** Resolves to false when the address is not an API one. */
 export function createRouter({ open, api, currentUser }: Tables) {
@@ -58,7 +58,7 @@ export function createRouter({ open, api, currentUser }: Tables) {
     const route = `${req.method} ${url.pathname}`
     if (open[route]) return open[route](await context())
 
-    const user = currentUser(req)
+    const user = await currentUser(req)
     if (!user) throw new ApiError(401, 'login required')
     // Every change needs an admin, so a new route is safe even when it forgets to say so.
     if (!isRead) {

@@ -5,8 +5,8 @@ import type { Context, Reply } from '../http/router.ts'
 import type { Users } from './user.service.ts'
 
 export const createUserController = (users: Users, auth: AuthService, oidc?: Oidc) => ({
-  list: (): Reply => [200, [
-    ...users.list().map(u => ({ ...u, source: 'password' })),
+  list: async (): Promise<Reply> => [200, [
+    ...(await users.list()).map(u => ({ ...u, source: 'password' })),
     ...(oidc?.people() ?? []).map(u => ({ ...u, source: 'sso' })),
   ]],
   async save({ body, user }: Context): Promise<Reply> {
@@ -16,10 +16,10 @@ export const createUserController = (users: Users, auth: AuthService, oidc?: Oid
     auth.signOutUser(name)
     return [200, {}]
   },
-  remove({ body, user }: Context): Reply {
+  async remove({ body, user }: Context): Promise<Reply> {
     const name = String(body?.name ?? '')
     if (name === user.name) throw new ApiError(400, 'you cannot delete yourself')
-    users.remove(name)
+    await users.remove(name)
     auth.signOutUser(name)
     return [200, {}]
   },

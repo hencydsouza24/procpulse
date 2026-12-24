@@ -10,7 +10,7 @@ export type Span = { from: number; to: number }
 
 export function last(length: number): Span {
   const to = Date.now()
-  return { from: to - length, to }
+  return { from: Math.round(to - length), to }
 }
 
 /** What an address asks for: range=7d, or from and to. */
@@ -22,5 +22,5 @@ export function spanOf(query: URLSearchParams, fallback: string): Span {
   const from = Number(query.get('from') ?? NaN)
   const to = Math.min(Number(query.get('to') ?? NaN), Date.now())
   if (!(to - from >= MINUTE && to - from <= 366 * DAY)) throw new ApiError(400, 'choose a start and an end, at least a minute and at most a year apart')
-  return { from, to }
+  return { from: Math.round(from), to: Math.round(to) }
 }

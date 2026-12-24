@@ -1,23 +1,20 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import WebSocket from 'ws'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
 import { start } from '../src/app.ts'
 import { addUser } from '../src/modules/user/user.service.ts'
 import fixture from './fixtures/agent.json' with { type: 'json' }
+import { emptyDb } from './helpers.ts'
 
 const keys = { publicKey: 'pub', secretKey: 'sec' }
 
 const password = 'correct horse battery'
 async function boot(t: any) {
-  const dir = mkdtempSync(join(tmpdir(), 'procpulse-'))
-  const dbPath = join(dir, 'test.db')
-  await addUser(dbPath, 'root', password, 'admin')
-  await addUser(dbPath, 'guest', password, 'viewer')
-  const app = await start({ ...keys, dbPath, port: 0 })
-  t.after(async () => { await app.close(); rmSync(dir, { recursive: true }) })
+  const { db, drop } = await emptyDb()
+  await addUser(db, 'root', password, 'admin')
+  await addUser(db, 'guest', password, 'viewer')
+  const app = await start({ ...keys, ...db, port: 0 })
+  t.after(async () => { await app.close(); await drop() })
   const url = `http://127.0.0.1:${app.port}`
   cookies.set(url, (await login(url, 'root')).headers.get('set-cookie')!.split(';')[0])
   return { url }

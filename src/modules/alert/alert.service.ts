@@ -3,8 +3,9 @@ import type { MetricService } from '../metric/metric.service.ts'
 import type { Monitor } from '../monitor/monitor.service.ts'
 import type { Channel, Notifier, Subject } from '../notification/notification.service.ts'
 import { atLeast, createWatches } from '../notification/watch.service.ts'
-import { addColumn } from '../store/addColumn.ts'
-import type { Store } from '../store/store.service.ts'
+import type { Db } from '../db/db.service.ts'
+import { every } from '../db/every.ts'
+import type { Event, Store } from '../store/store.service.ts'
 
 /** servers and processes are JSON lists of names; an empty list means all. */
 type Rule = Channel & { id: number; name: string; type: string; operator: string; threshold: number; cooldown: number; metric: string | null; servers: string; processes: string; action: string; hold: number }
@@ -41,18 +42,10 @@ const covers = (list: string, name: string) => {
   return !names.length || names.includes(name)
 }
 
-export function createAlerts({ db, addEvent }: Store, monitor: Monitor, notifier: Notifier, metrics: MetricService) {
-  db.exec('CREATE TABLE IF NOT EXISTS alert_rules (id INTEGER PRIMARY KEY, name TEXT, type TEXT, threshold REAL, cooldown REAL, webhook TEXT)')
-  addColumn(db, 'alert_rules', 'metric', 'TEXT')
-  addColumn(db, 'alert_rules', 'operator', "TEXT DEFAULT 'above'")
-  addColumn(db, 'alert_rules', 'servers', "TEXT DEFAULT '[]'")
-  addColumn(db, 'alert_rules', 'processes', "TEXT DEFAULT '[]'")
-  addColumn(db, 'alert_rules', 'action', "TEXT DEFAULT ''")
-  addColumn(db, 'alert_rules', 'hold', 'REAL DEFAULT 0')
-
+export async function createAlerts(db: Db, { addEvent, onEvent }: Store, monitor: Monitor, notifier: Notifier, metrics: MetricService) {
   // Only exceptions that arrive from now on alert.
-  let lastEvent = (db.prepare('SELECT MAX(rowid) AS id FROM events').get() as { id: number | null }).id ?? 0
-  const newExceptions = db.prepare("SELECT rowid, server, process, pid AS processId, message FROM events WHERE type = 'exception' AND rowid > ? ORDER BY rowid")
+  let exceptions: Event[] = []
+  onEvent(e => { if (e.type === 'exception') exceptions.push(e) })
   const restarts = new Map<string, { at: number; count: number }[]>()
   let closed = false
 
@@ -77,9 +70,9 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor, notifier
     if (notifier.reportMoment(`rule ${rule.id} ${e.server} ${e.process}`, rule, `${rule.name}: ${e.process} on ${e.server} threw: ${e.message}`, subject)) void act(rule, subject)
   }
 
-  const checkMetric = (rule: Rule) => {
+  const checkMetric = async (rule: Rule) => {
     const { says, test } = COMPARE[rule.operator]
-    for (const s of metrics.lastMinute(rule.metric ?? '')) {
+    for (const s of await metrics.lastMinute(rule.metric ?? '')) {
       if (!covers(rule.processes, s.service)) continue
       const per = s.kind === 'rate' ? ' per minute' : ''
       const text = `${rule.name}: ${rule.metric}${s.labels && ` (${s.labels})`} of ${s.service} ${says} ${rule.threshold}${per}, now ${Math.round(s.value * 100) / 100}`
@@ -87,16 +80,11 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor, notifier
     }
   }
 
-  let metricsAt = 0
   const evaluate = () => {
-    const exceptions = newExceptions.all(lastEvent) as (Subject & { rowid: number; message: string })[]
-    lastEvent = exceptions.at(-1)?.rowid ?? lastEvent
-    const rules = db.prepare('SELECT * FROM alert_rules WHERE NOT paused').all() as Rule[]
-    for (const rule of rules) if (rule.type === 'exception') for (const e of exceptions) if (covers(rule.servers, e.server) && covers(rule.processes, e.process)) reportException(rule, e)
-    if (Date.now() - metricsAt >= METRIC_TICK_MS) {
-      metricsAt = Date.now()
-      for (const rule of rules) if (rule.type === 'otel-metric') checkMetric(rule)
-    }
+    const rules = watches.active()
+    const thrown = exceptions
+    exceptions = []
+    for (const rule of rules) if (rule.type === 'exception') for (const e of thrown) if (covers(rule.servers, e.server) && covers(rule.processes, e.process)) reportException(rule, e)
     if (!rules.length) return
     for (const s of monitor.servers()) {
       for (const rule of rules) {
@@ -122,23 +110,28 @@ export function createAlerts({ db, addEvent }: Store, monitor: Monitor, notifier
       }
     }
   }
-  const timer = setInterval(evaluate, TICK_MS)
+
+  const watches = await createWatches<Rule>(db, notifier, {
+    table: 'alert_rules',
+    key: 'rule',
+    columns: ['type', 'threshold', 'cooldown', 'metric', 'operator', 'servers', 'processes', 'action', 'hold'],
+    lists: ['servers', 'processes'],
+    defaults: { hold: 0, threshold: 0, cooldown: 300, operator: 'above' },
+    clean(v) { v.metric = hasMetric(v.type) ? String(v.metric ?? '').trim().slice(0, 100) : null },
+    problem,
+    // Handles what already arrived, so a new rule does not alert on it.
+    beforeSave: evaluate,
+  })
+  const stops = [
+    every(TICK_MS, evaluate),
+    every(METRIC_TICK_MS, async () => { for (const rule of watches.active()) if (rule.type === 'otel-metric') await checkMetric(rule) }),
+  ]
 
   return {
-    rules: createWatches(db, notifier, {
-      table: 'alert_rules',
-      key: 'rule',
-      columns: ['type', 'threshold', 'cooldown', 'metric', 'operator', 'servers', 'processes', 'action', 'hold'],
-      lists: ['servers', 'processes'],
-      defaults: { hold: 0, threshold: 0, cooldown: 300, operator: 'above' },
-      clean(v) { v.metric = hasMetric(v.type) ? String(v.metric ?? '').trim().slice(0, 100) : null },
-      problem,
-      // Handles what already arrived, so a new rule does not alert on it.
-      beforeSave: evaluate,
-    }),
-    close() {
+    rules: watches,
+    async close() {
       closed = true
-      clearInterval(timer)
+      await Promise.all(stops.map(stop => stop()))
     },
   }
 }

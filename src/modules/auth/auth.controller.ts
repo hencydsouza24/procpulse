@@ -13,7 +13,7 @@ export function createAuthController({ auth, users, oidc, isHttps }: { auth: Aut
   }
 
   return {
-    methods: (): Reply => [200, { sso: Boolean(oidc), password: users.list().length > 0 }],
+    methods: async (): Promise<Reply> => [200, { sso: Boolean(oidc), password: (await users.list()).length > 0 }],
     me: ({ user }: Context): Reply => [200, user],
     async login({ req, body }: PublicContext): Promise<Reply> {
       if (typeof body?.name !== 'string' || typeof body?.password !== 'string') throw new ApiError(400, 'name and password required')

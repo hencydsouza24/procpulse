@@ -17,7 +17,7 @@ export function createAuthService(users: Users) {
   const failures = new Map<string, { count: number; until: number }>()
 
   return {
-    currentUser(req: IncomingMessage): User | undefined {
+    async currentUser(req: IncomingMessage): Promise<User | undefined> {
       const session = sessions.get(sessionId(req))
       if (!session || session.expires <= Date.now()) return
       return session.role ? { name: session.name, role: session.role } : users.find(session.name)

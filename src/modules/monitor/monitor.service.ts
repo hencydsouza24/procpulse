@@ -233,12 +233,12 @@ export function createMonitor(store: Store, helperHash?: string) {
     },
 
     /** Forgets a server that is gone. One that connects again comes back. */
-    remove(name: string, deleteHistory: boolean) {
+    async remove(name: string, deleteHistory: boolean) {
       const s = servers.get(name)
       if (!s) throw new ApiError(404, 'no such server')
       if (s.online || s.helper) throw new ApiError(409, 'it is still connected')
       servers.delete(name)
-      if (deleteHistory) store.removeServer(name)
+      if (deleteHistory) await store.removeServer(name)
     },
 
     servers: () => [...servers.values()].filter(s => s.status).map(s => {
@@ -262,18 +262,12 @@ export function createMonitor(store: Store, helperHash?: string) {
       }
     }),
 
-    process(name: string, processId: number, span: Span) {
+    async process(name: string, processId: number, span: Span) {
       const s = servers.get(name)
       const found = s && processes(s).find(p => p.id === processId)
       if (!s || !found) return
-      return {
-        server: name,
-        online: s.online,
-        hasHelper: Boolean(s.helper),
-        process: found,
-        history: store.history(name, processId, found.name, span),
-        events: store.events(50, { server: name, pid: processId }),
-      }
+      const [history, events] = await Promise.all([store.history(name, processId, found.name, span), store.events(50, { server: name, pid: processId })])
+      return { server: name, online: s.online, hasHelper: Boolean(s.helper), process: found, history, events }
     },
   }
 }

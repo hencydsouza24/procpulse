@@ -32,12 +32,12 @@ function keyOf({ headers }: IncomingMessage): [unknown, unknown] {
 }
 
 /** Where OpenTelemetry exporters send to. Apps have no login, so they use a server key. */
-export const createReceiver = (keys: KeyService, add: (body: any) => void) => async (req: IncomingMessage, res: ServerResponse) => {
+export const createReceiver = (keys: KeyService, add: (body: any) => Promise<void>) => async (req: IncomingMessage, res: ServerResponse) => {
   try {
     if (req.method !== 'POST') throw new ApiError(405, 'send data with POST')
-    if (!keys.check(...keyOf(req))) throw new ApiError(401, 'unknown key')
+    if (!await keys.check(...keyOf(req))) throw new ApiError(401, 'unknown key')
     if (!req.headers['content-type']?.startsWith('application/json')) throw new ApiError(415, 'send JSON: set OTEL_EXPORTER_OTLP_PROTOCOL=http/json')
-    add(await readBody(req))
+    await add(await readBody(req))
     sendJson(res, 200, {})
   } catch (error) {
     if (!(error instanceof ApiError)) throw error

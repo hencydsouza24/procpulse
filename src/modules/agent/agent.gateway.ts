@@ -13,7 +13,10 @@ export function createAgentGateway(http: Server, keys: KeyService, monitor: Moni
     server: http,
     path: '/agent',
     maxPayload: 64 * 1024 * 1024,
-    verifyClient: ({ req }: { req: IncomingMessage }) => keys.check(req.headers['x-km-public'], req.headers['x-km-secret'], serverName(req)),
+    // Agents try again after either refusal.
+    verifyClient: ({ req }: { req: IncomingMessage }, answer: (accepted: boolean, code?: number) => void) => {
+      keys.check(req.headers['x-km-public'], req.headers['x-km-secret'], serverName(req)).then(known => answer(known, 401), () => answer(false, 503))
+    },
   })
 
   wss.on('connection', (socket, req) => {

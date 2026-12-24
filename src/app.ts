@@ -12,6 +12,7 @@ import { createOidc, type OidcOptions } from './modules/auth/oidc.service.ts'
 import { createChecks } from './modules/check/check.service.ts'
 import { createDashboardController } from './modules/dashboard/dashboard.controller.ts'
 import { createDashboardService } from './modules/dashboard/dashboard.service.ts'
+import { openDb, type DbOptions } from './modules/db/db.service.ts'
 import { loadAssets } from './modules/http/assets.ts'
 import { createRouter, sendJson } from './modules/http/router.ts'
 import { createKeyController } from './modules/key/key.controller.ts'
@@ -28,7 +29,7 @@ import { createNotifier, type SmtpOptions } from './modules/notification/notific
 import { createWatchController } from './modules/notification/watch.controller.ts'
 import { createReceiver } from './modules/otlp/otlp.controller.ts'
 import { createStoreController } from './modules/store/store.controller.ts'
-import { openStore } from './modules/store/store.service.ts'
+import { createStore } from './modules/store/store.service.ts'
 import { createTokenController } from './modules/token/token.controller.ts'
 import { createTokenService } from './modules/token/token.service.ts'
 import { readSpans } from './modules/trace/otlp.ts'
@@ -36,11 +37,11 @@ import { createTraceController } from './modules/trace/trace.controller.ts'
 import { createTraceService } from './modules/trace/trace.service.ts'
 import { createUpdates } from './modules/update/update.service.ts'
 import { createUserController } from './modules/user/user.controller.ts'
-import { openUsers } from './modules/user/user.service.ts'
+import { createUserService } from './modules/user/user.service.ts'
 import { apiRoutes, publicRoutes, type Controllers } from './routes/index.ts'
 
-export type Options = {
-  publicKey: string; secretKey: string; dbPath: string; port: number
+export type Options = DbOptions & {
+  publicKey: string; secretKey: string; port: number
   host?: string; publicUrl?: string; oidc?: OidcOptions; retentionDays?: number; smtp?: SmtpOptions
   /** Where to look for new releases; leave out to never ask. */
   releasesUrl?: string
@@ -53,17 +54,18 @@ export async function start(opts: Options) {
   const assets = loadAssets()
   const helper = assets.get('/helper.mjs')
 
-  const users = openUsers(opts.dbPath)
-  const store = openStore(opts.dbPath, { retentionDays: opts.retentionDays })
+  const db = await openDb(opts)
+  const users = createUserService(db)
+  const store = await createStore(db, { retentionDays: opts.retentionDays })
   const monitor = createMonitor(store, helper && createHash('sha256').update(helper.body).digest('hex'))
   const notifier = createNotifier(store, opts.smtp, opts.pagerDutyUrl)
-  const metrics = createMetricService(store, { retentionDays: opts.retentionDays })
-  const alerts = createAlerts(store, monitor, notifier, metrics)
-  const checks = createChecks(store, notifier)
-  const keys = createKeyService(store, opts)
-  const tokens = createTokenService(store)
-  const traces = createTraceService(store, { retentionDays: opts.retentionDays, settleMs: opts.traceSettleMs })
-  const logs = createLogService(store, monitor)
+  const metrics = await createMetricService(db, { retentionDays: opts.retentionDays })
+  const alerts = await createAlerts(db, store, monitor, notifier, metrics)
+  const checks = await createChecks(db, notifier)
+  const keys = createKeyService(db, opts)
+  const tokens = createTokenService(db)
+  const traces = await createTraceService(db, { retentionDays: opts.retentionDays, settleMs: opts.traceSettleMs })
+  const logs = createLogService(db, store, monitor)
   const receivers = new Map([
     ['/v1/logs', createReceiver(keys, body => logs.add(readLogs(body)))],
     ['/v1/traces', createReceiver(keys, body => traces.add(readSpans(body)))],
@@ -103,7 +105,7 @@ export async function start(opts: Options) {
     monitor: createMonitorController(monitor),
     app: createAppController(createAppService(store, monitor)),
     store: createStoreController(store),
-    dashboard: createDashboardController(createDashboardService(store, metrics)),
+    dashboard: createDashboardController(createDashboardService(db, store, metrics)),
     alert: createWatchController(alerts.rules),
     check: createWatchController(checks.checks),
     trace: createTraceController(traces),
@@ -120,7 +122,7 @@ export async function start(opts: Options) {
     async close() {
       gateway.close()
       await mcp.close()
-      alerts.close()
+      await alerts.close()
       checks.close()
       updates.close()
       await new Promise<void>(resolve => {
@@ -128,10 +130,10 @@ export async function start(opts: Options) {
         http.close(() => resolve())
       })
       // Socket close handlers run a moment later; they touch only memory.
-      traces.close()
-      metrics.close()
-      store.close()
-      users.close()
+      await traces.close()
+      await metrics.close()
+      await store.close()
+      await db.close()
     },
   }
 }

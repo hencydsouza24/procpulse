@@ -1,6 +1,6 @@
-import { DatabaseSync } from 'node:sqlite'
 import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
+import { openDb, type Db, type DbOptions } from '../db/db.service.ts'
 import { ApiError } from '../errors/ApiError.ts'
 
 export type Role = 'admin' | 'viewer'
@@ -8,18 +8,16 @@ export type User = { name: string; role: Role }
 
 const derive = promisify(scrypt) as (password: string, salt: Buffer, length: number) => Promise<Buffer>
 
-export function openUsers(path: string) {
-  const db = new DatabaseSync(path)
-  db.exec('CREATE TABLE IF NOT EXISTS users (name TEXT PRIMARY KEY, salt BLOB NOT NULL, hash BLOB NOT NULL, role TEXT NOT NULL)')
-  const byName = db.prepare('SELECT name, salt, hash, role FROM users WHERE name = ?')
+export function createUserService(db: Db) {
+  const byName = (name: string) => db.get('SELECT name, salt, hash, role FROM users WHERE name = ?', name)
   return {
-    find(name: string): User | undefined {
-      const row = byName.get(name) as any
+    async find(name: string): Promise<User | undefined> {
+      const row = await byName(name)
       return row && { name: row.name, role: row.role }
     },
-    list: (): User[] => db.prepare('SELECT name, role FROM users ORDER BY name').all().map((r: any) => ({ name: r.name, role: r.role })),
+    list: () => db.all<User>('SELECT name, role FROM users ORDER BY name'),
     async check(name: string, password: string): Promise<User | undefined> {
-      const row = byName.get(name) as any
+      const row = await byName(name)
       // Hash even for unknown names so timing does not reveal which names exist.
       const hash = await derive(password, row ? Buffer.from(row.salt) : Buffer.alloc(16), 64)
       if (row && timingSafeEqual(hash, row.hash)) return { name: row.name, role: row.role }
@@ -30,20 +28,20 @@ export function openUsers(path: string) {
       if (password.length < 12) throw new ApiError(400, 'password: at least 12 characters')
       if (role !== 'admin' && role !== 'viewer') throw new ApiError(400, 'role: admin or viewer')
       const salt = randomBytes(16)
-      db.prepare('INSERT OR REPLACE INTO users (name, salt, hash, role) VALUES (?, ?, ?, ?)').run(name, salt, await derive(password, salt, 64), role)
+      await db.run(`INSERT INTO users (name, salt, hash, role) VALUES (?, ?, ?, ?)
+        ON CONFLICT (name) DO UPDATE SET salt = excluded.salt, hash = excluded.hash, role = excluded.role`, name, salt, await derive(password, salt, 64), role)
     },
-    remove: (name: string) => void db.prepare('DELETE FROM users WHERE name = ?').run(name),
-    close: () => db.close(),
+    remove: (name: string) => db.run('DELETE FROM users WHERE name = ?', name),
   }
 }
-export type Users = ReturnType<typeof openUsers>
+export type Users = ReturnType<typeof createUserService>
 
 /** For the command line, where no server is running. */
-export async function addUser(path: string, name: string, password: string, role: Role) {
-  const users = openUsers(path)
+export async function addUser(options: DbOptions, name: string, password: string, role: Role) {
+  const db = await openDb(options)
   try {
-    await users.save(name, password, role)
+    await createUserService(db).save(name, password, role)
   } finally {
-    users.close()
+    await db.close()
   }
 }

@@ -48,23 +48,23 @@ export function createAppService(store: Store, monitor: Monitor) {
   }
 
   return {
-    list() {
-      const errors = store.exceptionCounts()
+    async list() {
+      const errors = await store.exceptionCounts()
       const apps = new Map<string, Instance[]>()
       for (const p of instances()) apps.set(p.name, [...(apps.get(p.name) ?? []), p])
       return [...apps].map(([name, all]) => summary(name, all, errors.get(name))).sort((a, b) => a.name.localeCompare(b.name))
     },
     /** One app with a line per instance for each metric. chosen holds "server/id", URL-encoded; the first few show when it is empty. */
-    read(name: string, span: Span, chosen: string[]) {
+    async read(name: string, span: Span, chosen: string[]) {
       const all = instances().filter(p => p.name === name)
       if (!all.length) throw new ApiError(404, 'no such app')
       const picked = all.filter(p => chosen.includes(encodeURIComponent(`${p.server}/${p.id}`)))
       const shown = (picked.length ? picked : all).slice(0, MAX_SHOWN)
       const { at, readAll } = store.series(span)
-      const read = shown.map(p => readAll(p.server, p.id, name))
+      const [errors, ...read] = await Promise.all([store.exceptionCounts(), ...shown.map(p => readAll(p.server, p.id, name))])
       const names = [...new Set(read.flatMap(m => [...m.keys()]))]
       return {
-        ...summary(name, all, store.exceptionCounts().get(name)), at,
+        ...summary(name, all, errors.get(name)), at,
         shown: shown.map(({ server, id }) => ({ server, id, name })),
         metrics: Object.fromEntries(names.map(m => [m, read.map(r => r.get(m) ?? at.map(() => null))])),
       }

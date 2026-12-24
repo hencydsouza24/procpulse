@@ -1,5 +1,6 @@
 // Saved dashboards, shared by everyone who can sign in.
 import type { Span } from '../../config/ranges.ts'
+import type { Db } from '../db/db.service.ts'
 import { ApiError } from '../errors/ApiError.ts'
 import type { MetricService } from '../metric/metric.service.ts'
 import type { Store } from '../store/store.service.ts'
@@ -26,33 +27,33 @@ function clean(input: unknown): Chart[] | undefined {
   return valid ? charts : undefined
 }
 
-export function createDashboardService({ db, series }: Store, metrics: MetricService) {
-  db.exec('CREATE TABLE IF NOT EXISTS dashboards (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, charts TEXT)')
+export function createDashboardService(db: Db, { series }: Store, metrics: MetricService) {
   const parse = (row: any) => ({ ...row, charts: JSON.parse(row.charts) as Chart[] })
   return {
-    list: () => db.prepare('SELECT * FROM dashboards ORDER BY name').all().map(parse),
+    list: async () => (await db.all('SELECT * FROM dashboards ORDER BY name')).map(parse),
     /** One dashboard with the data its charts draw. */
-    read(id: number, span: Span) {
-      const row = db.prepare('SELECT * FROM dashboards WHERE id = ?').get(id)
+    async read(id: number, span: Span) {
+      const row = await db.get('SELECT * FROM dashboards WHERE id = ?', id)
       if (!row) throw new ApiError(404, 'no such dashboard')
       const { at, read } = series(span)
       const dashboard = parse(row)
-      return { ...dashboard, at, charts: dashboard.charts.map((c: Chart) => (c.metric.startsWith('otel:')
-        ? { ...c, ...metrics.describe(c.targets[0].id), series: metrics.read(c.targets.map(t => t.id), span).values }
-        : { ...c, series: c.targets.map(t => read(t.server, t.id, t.name, c.metric)) })) }
+      const charts = await Promise.all(dashboard.charts.map(async (c: Chart) => (c.metric.startsWith('otel:')
+        ? { ...c, ...await metrics.describe(c.targets[0].id), series: (await metrics.read(c.targets.map(t => t.id), span)).values }
+        : { ...c, series: await Promise.all(c.targets.map(t => read(t.server, t.id, t.name, c.metric))) })))
+      return { ...dashboard, at, charts }
     },
     /** Adds one, or changes the one whose id is given. */
-    save(input: any) {
+    async save(input: any) {
       const name = String(input?.name ?? '').trim().slice(0, 60)
       const charts = clean(input?.charts ?? [])
       if (!name) throw new ApiError(400, 'give the dashboard a name')
       if (!charts) throw new ApiError(400, `each chart needs a title, a metric and 1 to ${MAX_TARGETS} apps; a dashboard holds up to ${MAX_CHARTS} charts`)
-      if (input.id === undefined) return { id: Number(db.prepare('INSERT INTO dashboards (name, charts) VALUES (?, ?)').run(name, JSON.stringify(charts)).lastInsertRowid) }
-      const { changes } = db.prepare('UPDATE dashboards SET name = ?, charts = ? WHERE id = ?').run(name, JSON.stringify(charts), Number(input.id))
+      if (input.id === undefined) return await db.get<{ id: number }>('INSERT INTO dashboards (name, charts) VALUES (?, ?) RETURNING id', name, JSON.stringify(charts))
+      const changes = await db.run('UPDATE dashboards SET name = ?, charts = ? WHERE id = ?', name, JSON.stringify(charts), Number(input.id))
       if (!changes) throw new ApiError(404, 'no such dashboard')
       return { id: Number(input.id) }
     },
-    remove: (id: number) => void db.prepare('DELETE FROM dashboards WHERE id = ?').run(id),
+    remove: (id: number) => db.run('DELETE FROM dashboards WHERE id = ?', id),
   }
 }
 export type DashboardService = ReturnType<typeof createDashboardService>

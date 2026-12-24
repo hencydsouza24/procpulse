@@ -23,7 +23,7 @@ Self-hosted monitoring for [PM2](https://github.com/Unitech/pm2). Your servers r
 - An [MCP endpoint](docs/agents.md) so AI agents can read status and logs, and control processes if you allow it
 - Server keys, API tokens and users managed from the dashboard
 - Single sign-on (OIDC), or local logins, with admin and viewer roles, with lockout after repeated wrong passwords
-- One small container, data on a volume
+- One small container, data on a volume or in [your own Postgres](docs/database.md), such as Supabase
 
 ## Quick start
 
@@ -51,6 +51,7 @@ To monitor other machines, [deploy with HTTPS](docs/deploying.md) first.
 |---|---|
 | [Connecting servers](docs/connecting-servers.md) | Linking PM2, naming, unlinking |
 | [Deploying](docs/deploying.md) | Docker, HTTPS, updates, backup and restore |
+| [Database](docs/database.md) | SQLite or Postgres, Supabase, moving between them |
 | [Users and security](docs/security.md) | Roles, passwords, what to protect |
 | [Using the dashboard](docs/dashboard.md) | What each number means and where it comes from |
 | [Requests](docs/requests.md) | Sending traces with OpenTelemetry, what is stored |

@@ -1,6 +1,7 @@
 // Where time goes: timings of every request, and the full steps of the ones worth looking at.
 import type { Span as TimeSpan } from '../../config/ranges.ts'
-import type { Store } from '../store/store.service.ts'
+import type { Db } from '../db/db.service.ts'
+import { every } from '../db/every.ts'
 import type { Span } from './otlp.ts'
 
 const DAY = 24 * 60 * 60 * 1000
@@ -12,6 +13,8 @@ const KEEP_DAYS = 7
 const MAX_TRACES = 20_000
 const MAX_SPANS = 500
 const MAX_WAITING = 50_000
+/** How many requests one query looks up. */
+const MAX_IDS = 500
 /** A long request sends its first steps well before it ends. */
 const ROOT_WAIT_MS = 5 * 60_000
 // Durations are counted in steps that each grow by a fifth, so a percentile is within about 10%.
@@ -46,34 +49,42 @@ function summarize(rows: Row[], keyOf: (row: Row) => string | undefined) {
   }))
 }
 
-export function createTraceService({ db }: Store, { retentionDays = 30, settleMs = 10_000 } = {}) {
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS operations (at INTEGER, service TEXT, kind TEXT, name TEXT, step INTEGER, n INTEGER, failed INTEGER, total REAL, PRIMARY KEY (at, service, kind, name, step)) WITHOUT ROWID;
-    CREATE TABLE IF NOT EXISTS traces (id TEXT PRIMARY KEY, at INTEGER, service TEXT, name TEXT, duration REAL, failed INTEGER, steps INTEGER, spans TEXT);
-    CREATE INDEX IF NOT EXISTS traces_at ON traces (at);
-    CREATE TABLE IF NOT EXISTS answered_by (caller TEXT, host TEXT, service TEXT, at INTEGER, PRIMARY KEY (caller, host, service)) WITHOUT ROWID;
-  `)
-  const count = db.prepare(`INSERT INTO operations VALUES (?, ?, ?, ?, ?, 1, ?, ?)
-    ON CONFLICT DO UPDATE SET n = n + 1, failed = failed + excluded.failed, total = total + excluded.total`)
-  const timings = db.prepare(`SELECT service, kind, name, step, SUM(n) AS n, SUM(failed) AS failed, SUM(total) AS total FROM operations
-    WHERE at BETWEEN ? AND ? GROUP BY service, kind, name, step`)
-  const answered = db.prepare('INSERT OR REPLACE INTO answered_by VALUES (?, ?, ?, ?)')
-  const stored = db.prepare('SELECT spans FROM traces WHERE id = ?')
-  const save = db.prepare('INSERT OR REPLACE INTO traces VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+export async function createTraceService(db: Db, { retentionDays = 30, settleMs = 10_000 } = {}) {
+  const timings = async (from: number, to: number) => {
+    await db.flush()
+    return db.all<Row>(`SELECT service, kind, name, step, SUM(n) AS n, SUM(failed) AS failed, SUM(total) AS total FROM operations
+      WHERE at BETWEEN ? AND ? GROUP BY service, kind, name, step`, from - BUCKET, to)
+  }
 
   const waiting = new Map<string, Waiting>()
   let held = 0
 
-  const finish = (traceId: string) => {
-    const { spans, total } = waiting.get(traceId)!
-    waiting.delete(traceId)
-    held -= spans.length
-    const before = stored.get(traceId) as { spans: string } | undefined
-    if (before) spans.unshift(...(JSON.parse(before.spans) as Step[]).map(({ start, ...s }) => ({ ...s, traceId, at: start })))
+  const take = (id: string) => {
+    const found = waiting.get(id)
+    if (found) held -= found.spans.length
+    waiting.delete(id)
+    return found
+  }
+  /** Stores what is worth keeping of these requests, together with steps that were stored earlier. */
+  const finish = async (ids: string[]) => {
+    await db.flush()
+    for (let i = 0; i < ids.length; i += MAX_IDS) {
+      const part = ids.slice(i, i + MAX_IDS)
+      const stored = await db.all<{ id: string; spans: string }>(`SELECT id, spans FROM traces WHERE id IN (${part.map(() => '?')})`, ...part)
+      const before = new Map(stored.map(r => [r.id, JSON.parse(r.spans) as Step[]]))
+      // Taken only now, so nothing is lost when the database does not answer.
+      for (const id of part) {
+        const found = take(id)
+        if (found) keep(id, found.spans, found.total, before.get(id))
+      }
+    }
+  }
+  const keep = (traceId: string, spans: Span[], total: number, before?: Step[]) => {
+    if (before) spans.unshift(...before.map(({ start, ...s }) => ({ ...s, traceId, at: start })))
     const byId = new Map(spans.map(s => [s.id, s]))
     for (const s of spans) {
       const caller = s.kind === 'request' ? byId.get(s.parentId) : undefined
-      if (caller?.kind === 'external') answered.run(caller.service, hostOf(caller.name), s.service, Date.now())
+      if (caller?.kind === 'external') db.replace('answered_by', { caller: caller.service, host: hostOf(caller.name), service: s.service }, { at: Date.now() })
     }
     const tops = spans.filter(s => !byId.has(s.parentId)).sort((a, b) => a.at - b.at)
     // A call from another traced program sits above the request it made; the request is what people look for.
@@ -81,32 +92,31 @@ export function createTraceService({ db }: Store, { retentionDays = 30, settleMs
     const failed = main.failed || spans.some(s => s.kind === 'request' && s.failed)
     if (!before && !failed && main.duration < SLOW_MS && !isSampled(traceId)) return
     const steps = spans.slice(0, MAX_SPANS).map(({ traceId: _, at, ...s }): Step => ({ ...s, start: at }))
-    save.run(traceId, Math.round(main.at), main.service, main.name, main.duration, Number(failed), Math.max(total, steps.length), JSON.stringify(steps))
+    db.replace('traces', { id: traceId }, {
+      at: Math.round(main.at), service: main.service, name: main.name, duration: main.duration, failed: Number(failed), steps: Math.max(total, steps.length), spans: JSON.stringify(steps),
+    })
   }
   const settle = () => {
     const now = Date.now()
-    for (const [id, t] of waiting) if (now - t.seen >= (t.hasRoot ? settleMs : ROOT_WAIT_MS)) finish(id)
+    const settled = [...waiting].filter(([, t]) => now - t.seen >= (t.hasRoot ? settleMs : ROOT_WAIT_MS)).map(([id]) => id)
+    if (settled.length) return finish(settled)
   }
-  const prune = () => {
-    db.prepare('DELETE FROM operations WHERE at < ?').run(Date.now() - retentionDays * DAY)
-    db.prepare('DELETE FROM answered_by WHERE at < ?').run(Date.now() - retentionDays * DAY)
-    db.prepare('DELETE FROM traces WHERE at < ?').run(Date.now() - Math.min(KEEP_DAYS, retentionDays) * DAY)
-    db.prepare('DELETE FROM traces WHERE at < (SELECT at FROM traces ORDER BY at DESC LIMIT 1 OFFSET ?)').run(MAX_TRACES)
+  const prune = async () => {
+    const before = (days: number) => Math.floor(Date.now() - days * DAY)
+    await db.run('DELETE FROM operations WHERE at < ?', before(retentionDays))
+    await db.run('DELETE FROM answered_by WHERE at < ?', before(retentionDays))
+    await db.run('DELETE FROM traces WHERE at < ?', before(Math.min(KEEP_DAYS, retentionDays)))
+    await db.run('DELETE FROM traces WHERE at < (SELECT at FROM traces ORDER BY at DESC LIMIT 1 OFFSET ?)', MAX_TRACES)
   }
-  prune()
-  const timers = [setInterval(settle, Math.min(settleMs, 1000)), setInterval(prune, 60 * 60 * 1000)]
+  await prune()
+  const stops = [every(Math.min(settleMs, 1000), settle), every(60 * 60 * 1000, prune)]
 
   return {
-    add(spans: Span[]) {
-      db.exec('BEGIN')
-      try {
-        for (const s of spans) {
-          if (s.kind !== 'other') count.run(Math.floor(s.at / BUCKET) * BUCKET, s.service, s.kind, s.name, Math.round(Math.log(Math.max(s.duration, 0.01)) / GROWTH), Number(s.failed), s.duration)
-        }
-        db.exec('COMMIT')
-      } catch (error) {
-        db.exec('ROLLBACK')
-        throw error
+    async add(spans: Span[]) {
+      for (const s of spans) {
+        if (s.kind === 'other') continue
+        const step = Math.round(Math.log(Math.max(s.duration, 0.01)) / GROWTH)
+        db.add('operations', { at: Math.floor(s.at / BUCKET) * BUCKET, service: s.service, kind: s.kind, name: s.name, step }, { n: 1, failed: Number(s.failed), total: s.duration })
       }
       for (const s of spans) {
         const t = waiting.get(s.traceId) ?? { spans: [], seen: 0, hasRoot: false, total: 0 }
@@ -119,21 +129,24 @@ export function createTraceService({ db }: Store, { retentionDays = 30, settleMs
         t.spans.push(s)
         held++
       }
-      while (held > MAX_WAITING) finish(waiting.keys().next().value!)
+      while (held > MAX_WAITING) {
+        const oldest = waiting.keys().next().value!
+        await finish([oldest]).catch(() => take(oldest))
+      }
     },
 
     /** Requests, jobs and what they wait on, the most total time first. */
-    operations({ from, to }: TimeSpan, service?: string) {
-      const rows = timings.all(from - BUCKET, to) as Row[]
-      const operations = [...summarize(service ? rows.filter(r => r.service === service) : rows, r => JSON.stringify([r.service, r.kind, r.name])).values()]
+    async operations({ from, to }: TimeSpan, service?: string) {
+      const rows = await timings(from, to)
+      const operations = [...summarize(service ? rows.filter(r => r.service === service) : rows,r => JSON.stringify([r.service, r.kind, r.name])).values()]
         .sort((a, b) => b.total - a.total).slice(0, 300).map(({ first: { service, kind, name }, ...sums }) => ({ service, kind, name, ...sums }))
       return { services: [...new Set(rows.map(r => r.service))], operations }
     },
     /** Which app calls which app, database and outside service. */
-    map({ from, to }: TimeSpan) {
-      const rows = timings.all(from - BUCKET, to) as Row[]
+    async map({ from, to }: TimeSpan) {
+      const rows = await timings(from, to)
       const answers = new Map<string, string[]>()
-      for (const a of db.prepare('SELECT caller, host, service FROM answered_by').all() as { caller: string; host: string; service: string }[]) {
+      for (const a of await db.all<{ caller: string; host: string; service: string }>('SELECT caller, host, service FROM answered_by')) {
         const key = JSON.stringify([a.caller, a.host])
         answers.set(key, [...(answers.get(key) ?? []), a.service])
       }
@@ -172,28 +185,32 @@ export function createTraceService({ db }: Store, { retentionDays = 30, settleMs
       return { nodes, edges }
     },
     /** With `ids`, whichever of those were kept, from any time. */
-    list({ from, to }: TimeSpan, { service, name, show, ids }: { service?: string; name?: string; show?: string; ids?: string[] }) {
-      const where = [ids ? 'id IN (SELECT value FROM json_each(?))' : 'at BETWEEN ? AND ?']
-      const args: (string | number)[] = ids ? [JSON.stringify(ids)] : [from, to]
+    async list({ from, to }: TimeSpan, { service, name, show, ids }: { service?: string; name?: string; show?: string; ids?: string[] }) {
+      await db.flush()
+      const wanted = ids?.slice(0, MAX_IDS)
+      const where = [wanted ? `id IN (${wanted.map(() => '?')})` : 'at BETWEEN ? AND ?']
+      const args: (string | number)[] = wanted ?? [from, to]
       if (service) { where.push('service = ?'); args.push(service) }
       if (name) { where.push('name = ?'); args.push(name) }
       if (show === 'failed') where.push('failed = 1')
-      return db.prepare(`SELECT id, at, service, name, duration, failed, steps FROM traces WHERE ${where.join(' AND ')}
-        ORDER BY ${show === 'slowest' ? 'duration' : 'at'} DESC LIMIT 100`).all(...args).map((r: any) => ({ ...r, failed: Boolean(r.failed) }))
+      const rows = await db.all(`SELECT id, at, service, name, duration, failed, steps FROM traces WHERE ${where.join(' AND ')}
+        ORDER BY ${show === 'slowest' ? 'duration' : 'at'} DESC LIMIT 100`, ...args)
+      return rows.map(r => ({ ...r, failed: Boolean(r.failed) }))
     },
     /** One request with its steps; their start counts from the start of the first. */
-    read(id: string) {
-      const row = db.prepare('SELECT * FROM traces WHERE id = ?').get(id) as any
+    async read(id: string) {
+      await db.flush()
+      const row = await db.get('SELECT * FROM traces WHERE id = ?', id)
       if (!row) return
       const spans = JSON.parse(row.spans) as Step[]
       const first = Math.min(...spans.map(s => s.start))
       return { ...row, failed: Boolean(row.failed), spans: spans.map(s => ({ ...s, start: s.start - first })) }
     },
     /** Must run before the database closes: it stores what is still waiting. */
-    close() {
-      timers.forEach(clearInterval)
-      for (const id of [...waiting.keys()]) finish(id)
+    async close() {
+      await Promise.all(stops.map(stop => stop()))
+      await finish([...waiting.keys()])
     },
   }
 }
-export type TraceService = ReturnType<typeof createTraceService>
+export type TraceService = Awaited<ReturnType<typeof createTraceService>>

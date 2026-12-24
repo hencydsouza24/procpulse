@@ -29,6 +29,7 @@ If you already run a reverse proxy, skip the profile, forward to `127.0.0.1:4000
 | `PROCPULSE_DOMAIN` | `localhost` | Name Caddy serves |
 | `PROCPULSE_PORT` | `4000` | Local port published by compose |
 | `PROCPULSE_IMAGE` | `procpulse:local` | Image to run |
+| `DATABASE_URL` | a SQLite file on the volume | Keep everything in [Postgres](database.md) instead |
 | `PROCPULSE_RETENTION_DAYS` | `30` | How long samples, events, logs and profiles are kept |
 
 ## Updating
@@ -42,6 +43,8 @@ With a released image, set `PROCPULSE_IMAGE` and run `docker compose pull && doc
 A restart signs everyone out. History, users, keys and rules are kept.
 
 ## Volumes, backup and restore
+
+With `DATABASE_URL` set, the data is in Postgres and `procpulse-data` stays unused: see [Database](database.md#backup).
 
 | Volume | Holds |
 |---|---|
