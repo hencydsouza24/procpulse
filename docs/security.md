@@ -9,6 +9,8 @@ docker compose run --rm procpulse node src/user.ts <name> <admin|viewer>
 
 Running it again for the same name resets the password and role. Admins can also add, change and delete users under **Users** in the dashboard.
 
+Without a shell, set `PROCPULSE_ADMIN_PASSWORD`: when there are no users yet, Procpulse creates `admin` with it as it starts. Leave it out if you use single sign-on only.
+
 - **viewer** sees the dashboard.
 - **admin** can also control processes, run custom actions and profiles, and manage users, server keys, API tokens, alerts and checks.
 

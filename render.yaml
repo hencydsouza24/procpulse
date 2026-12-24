@@ -1,0 +1,25 @@
+# Runs the released image on Render, with the data in your own Postgres. See docs/deploying.md#render.
+services:
+  - type: web
+    runtime: image
+    name: procpulse
+    image:
+      url: ghcr.io/hencydsouza24/procpulse:latest
+    plan: free
+    healthCheckPath: /
+    envVars:
+      # A Postgres address; from Supabase, the "Session pooler" one.
+      - key: DATABASE_URL
+        sync: false
+      - key: PROCPULSE_PUBLIC_KEY
+        value: render
+      - key: PROCPULSE_SECRET_KEY
+        generateValue: true
+      # Signs in the first user, admin.
+      - key: PROCPULSE_ADMIN_PASSWORD
+        generateValue: true
+      # Free databases are small.
+      - key: PROCPULSE_RETENTION_DAYS
+        value: 7
+      - key: PORT
+        value: 10000

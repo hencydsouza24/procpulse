@@ -42,6 +42,8 @@ import { apiRoutes, publicRoutes, type Controllers } from './routes/index.ts'
 
 export type Options = DbOptions & {
   publicKey: string; secretKey: string; port: number
+  /** Creates the user admin when there are no users yet. */
+  adminPassword?: string
   host?: string; publicUrl?: string; oidc?: OidcOptions; retentionDays?: number; smtp?: SmtpOptions
   /** Where to look for new releases; leave out to never ask. */
   releasesUrl?: string
@@ -56,6 +58,7 @@ export async function start(opts: Options) {
 
   const db = await openDb(opts)
   const users = createUserService(db)
+  if (opts.adminPassword && !(await users.list()).length) await users.save('admin', opts.adminPassword, 'admin')
   const store = await createStore(db, { retentionDays: opts.retentionDays })
   const monitor = createMonitor(store, helper && createHash('sha256').update(helper.body).digest('hex'))
   const notifier = createNotifier(store, opts.smtp, opts.pagerDutyUrl)

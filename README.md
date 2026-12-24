@@ -43,6 +43,8 @@ docker compose run --rm procpulse node src/user.ts alice admin   # asks for a pa
 
 Open http://127.0.0.1:4000 and sign in. Then open **Servers**, name your machine and follow the steps: one package, four variables and one line in your PM2 config. [Connecting servers](docs/connecting-servers.md) has the details.
 
+No server? [Deploy to Render](docs/deploying.md#render) with a free Supabase database, straight from the browser.
+
 To monitor other machines, [deploy with HTTPS](docs/deploying.md) first.
 
 ## Guides
@@ -50,7 +52,7 @@ To monitor other machines, [deploy with HTTPS](docs/deploying.md) first.
 | Guide | Covers |
 |---|---|
 | [Connecting servers](docs/connecting-servers.md) | Linking PM2, naming, unlinking |
-| [Deploying](docs/deploying.md) | Docker, HTTPS, updates, backup and restore |
+| [Deploying](docs/deploying.md) | Docker, HTTPS, Render, updates, backup and restore |
 | [Database](docs/database.md) | SQLite or Postgres, Supabase, moving between them |
 | [Users and security](docs/security.md) | Roles, passwords, what to protect |
 | [Using the dashboard](docs/dashboard.md) | What each number means and where it comes from |

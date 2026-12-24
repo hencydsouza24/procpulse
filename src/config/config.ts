@@ -9,7 +9,9 @@ const stop = (message: string): never => {
   process.exit(1)
 }
 
-const { PROCPULSE_PUBLIC_KEY: publicKey, PROCPULSE_SECRET_KEY: secretKey, PROCPULSE_PUBLIC_URL: publicUrl } = env
+const { PROCPULSE_PUBLIC_KEY: publicKey, PROCPULSE_SECRET_KEY: secretKey } = env
+// Render tells a service its own address.
+const publicUrl = env.PROCPULSE_PUBLIC_URL || env.RENDER_EXTERNAL_URL
 if (!publicKey || !secretKey) throw stop('Set PROCPULSE_PUBLIC_KEY and PROCPULSE_SECRET_KEY')
 
 const oidc = env.PROCPULSE_OIDC_ISSUER
@@ -28,6 +30,7 @@ if (smtp && !smtp.from) stop('Email needs PROCPULSE_SMTP_FROM, the sender addres
 
 export const config: Options = {
   publicKey, secretKey, publicUrl, oidc, smtp,
+  adminPassword: env.PROCPULSE_ADMIN_PASSWORD || undefined,
   releasesUrl: env.PROCPULSE_UPDATE_CHECK === 'off' ? undefined : RELEASES_URL,
   retentionDays: Number(env.PROCPULSE_RETENTION_DAYS) || undefined,
   databaseUrl: env.DATABASE_URL || undefined,

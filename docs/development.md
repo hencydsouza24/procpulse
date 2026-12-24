@@ -53,7 +53,7 @@ Follow `AGENTS.md` for UI work.
 
 ## Releasing
 
-Push a tag such as `v0.1.0`. The `release` workflow tests, publishes amd64 and arm64 images to `ghcr.io/hencydsouza24/procpulse`, creates a GitHub release and publishes `procpulse-agent` on npm. Set the same version in `package.json` and `agent/package.json` first; npm never accepts a version twice.
+Push a tag such as `v0.1.0`. The `release` workflow tests, publishes amd64 and arm64 images to `ghcr.io/hencydsouza24/procpulse`, creates a GitHub release and publishes `procpulse-agent` on npm. With the `RENDER_DEPLOY_HOOK` secret it also [deploys to Render](deploying.md#deploy-every-new-release). Set the same version in `package.json` and `agent/package.json` first; npm never accepts a version twice.
 
 npm publishing uses a trusted publisher instead of a token: repository `hencydsouza24/procpulse`, workflow `release.yml`, with `npm publish` allowed, in the package settings on npmjs.com.
 

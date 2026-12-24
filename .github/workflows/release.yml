@@ -66,6 +66,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+  # Only when the RENDER_DEPLOY_HOOK secret is set. The address is itself a password, so it is never printed.
+  render:
+    needs: image
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$HOOK" ]; then echo "no deploy hook set, nothing to do"; exit 0; fi
+          curl -fsS -o /dev/null -X POST "$HOOK&imgURL=ghcr.io%2F${GITHUB_REPOSITORY/\//%2F}%3A${GITHUB_REF_NAME#v}"
+
   # npm trusts this workflow (package settings on npmjs.com), so no token is stored.
   npm:
     needs: image

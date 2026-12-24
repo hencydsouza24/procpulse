@@ -19,6 +19,33 @@ The HTTPS profile has had a configuration check only; it has not been run agains
 
 If you already run a reverse proxy, skip the profile, forward to `127.0.0.1:4000` with websocket upgrade enabled, and set `PROCPULSE_PUBLIC_URL`.
 
+## Render
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/hencydsouza24/procpulse)
+
+Runs the released image, with the data in your own [Postgres](database.md), such as Supabase. No shell or disk needed.
+
+1. Press the button and paste your database address as `DATABASE_URL`. From Supabase, use the [Session pooler](database.md#supabase) one: another address may not be reachable.
+2. When it is live, open the service's **Environment** page and copy `PROCPULSE_ADMIN_PASSWORD`.
+3. Open the service's address, sign in as `admin` and set your own password under **Users**. The variable does nothing once a user exists, so you can delete it.
+
+Things to know:
+
+- Choose the region closest to your database. Every page waits for it.
+- **The free plan sleeps** after 15 minutes without incoming traffic. A connected server keeps it awake, but while it sleeps no uptime check or alert runs. Use a paid plan when you depend on alerts.
+- The free plan blocks the usual email ports (25, 465 and 587). Use a webhook, or a mail server on another port.
+- Render sets the public address by itself. With your own domain, set `PROCPULSE_PUBLIC_URL`.
+- History is kept for 7 days; change `PROCPULSE_RETENTION_DAYS` when your database has room.
+
+### Deploy every new release
+
+Render does not notice new images by itself. The release workflow of this repository can tell it:
+
+1. In Render, open the service's **Settings** and copy the **Deploy Hook** address. Anyone who has it can deploy, so treat it as a password.
+2. In GitHub, add it as an Actions secret named `RENDER_DEPLOY_HOOK`, or run `gh secret set RENDER_DEPLOY_HOOK` and paste it.
+
+Each release then deploys its exact version. If you do not own the repository, use **Manual Deploy**, **Deploy latest reference** in Render instead.
+
 ## Settings
 
 | Variable | Default | Meaning |
@@ -29,6 +56,7 @@ If you already run a reverse proxy, skip the profile, forward to `127.0.0.1:4000
 | `PROCPULSE_DOMAIN` | `localhost` | Name Caddy serves |
 | `PROCPULSE_PORT` | `4000` | Local port published by compose |
 | `PROCPULSE_IMAGE` | `procpulse:local` | Image to run |
+| `PROCPULSE_ADMIN_PASSWORD` | none | Creates the user `admin` with it when there are no users yet |
 | `DATABASE_URL` | a SQLite file on the volume | Keep everything in [Postgres](database.md) instead |
 | `PROCPULSE_RETENTION_DAYS` | `30` | How long samples, events, logs and profiles are kept |
 

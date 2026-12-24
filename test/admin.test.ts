@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import WebSocket from 'ws'
-import { boot, eventually } from './helpers.ts'
+import { start } from '../src/app.ts'
+import { boot, emptyDb, eventually } from './helpers.ts'
 
 const connect = (url: string, pub: string, sec: string, name = 'web-2') => new Promise<WebSocket | undefined>(resolve => {
   const ws = new WebSocket(url.replace('http', 'ws') + '/agent', { headers: { 'x-km-public': pub, 'x-km-secret': sec, 'x-km-server': name } })
@@ -44,4 +45,18 @@ test('admins manage users; a changed or deleted user is signed out; you cannot r
   assert.equal((await app.post('/api/users', { name: 'root', password: 'a new long password', role: 'viewer' })).status, 400)
   assert.equal((await remove('guest')).status, 200)
   await eventually(() => app.read('/api/users'), u => u.length === 1)
+})
+
+test('the first admin comes from the environment, and never replaces a user', async t => {
+  const { db, drop } = await emptyDb()
+  t.after(drop)
+  const signIn = async (adminPassword: string, password: string) => {
+    const app = await start({ publicKey: 'pub', secretKey: 'sec', ...db, port: 0, adminPassword })
+    const { status } = await fetch(`http://127.0.0.1:${app.port}/api/login`, { method: 'POST', body: JSON.stringify({ name: 'admin', password }) })
+    await app.close()
+    return status
+  }
+  assert.equal(await signIn('first long password', 'first long password'), 200)
+  assert.equal(await signIn('other long password', 'other long password'), 401)
+  assert.equal(await signIn('other long password', 'first long password'), 200)
 })
