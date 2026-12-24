@@ -21,6 +21,6 @@ In the PM2 ecosystem file, after any `node_args` already there:
 { "name": "my-app", "script": "app.js", "node_args": "--import procpulse-agent" }
 ```
 
-Then deploy, or run `pm2 delete` and `pm2 start` on that file. An app that already sets up its own tracing keeps it.
+Then deploy, or run `pm2 delete` and `pm2 start` on that file. An app that already sets up its own tracing keeps it unchanged, and Procpulse gets its requests too. `PROCPULSE_OTEL=off` sends no requests or metrics.
 
 [Full guide](https://github.com/hencydsouza24/procpulse/blob/main/docs/connecting-servers.md)

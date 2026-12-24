@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { createServer } from 'node:http'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -60,19 +61,41 @@ test('the package, a .env and one line of PM2 config turn everything on', { time
   assert.equal(m.list().find(p => p.name === 'procpulse-helper').pid, helpers[0].pid)
 })
 
-test('an app with its own OpenTelemetry keeps it, and a PM2 linked elsewhere stays linked', { timeout: 60_000 }, async t => {
+test('an app with its own OpenTelemetry reports to both, and its own collector notices nothing', { timeout: 60_000 }, async t => {
+  const spans: any[] = [], keys: string[] = []
+  const collector = createServer((q, s) => {
+    let body = ''
+    keys.push(...Object.keys(q.headers).filter(name => name.startsWith('x-km')))
+    q.on('data', d => body += d).on('end', () => { spans.push(...JSON.parse(body).resourceSpans.flatMap((r: any) => r.scopeSpans.flatMap((g: any) => g.spans))); s.end('{}') })
+  }).listen(0)
+  t.after(() => { collector.closeAllConnections(); collector.close() })
+
   const app = await boot(t)
   const m = machine(t)
   mkdirSync(join(m.dir, '.pm2'))
   writeFileSync(join(m.dir, '.pm2/agent.json5'), JSON.stringify({ public_key: 'a', secret_key: 'b', machine_name: 'c', info_node: 'http://127.0.0.1:9' }))
-  writeFileSync(join(m.dir, '.env'), `PM2_PUBLIC_KEY=pub\nPM2_SECRET_KEY=sec\nKEYMETRICS_NODE=${app.url}\n`)
+  mkdirSync(join(m.dir, 'shop'))
+  writeFileSync(join(m.dir, 'shop/.env'), `PM2_PUBLIC_KEY=pub\nPM2_SECRET_KEY=sec\nKEYMETRICS_NODE=${app.url}\n`)
+  // As in a monorepo: the app's own package.json does not mention it.
   writeFileSync(join(m.dir, 'package.json'), JSON.stringify({ dependencies: { '@opentelemetry/sdk-node': '*' } }))
-  writeFileSync(join(m.dir, 'shop.cjs'), "const http = require('node:http')\nconsole.log('provider ' + require('@opentelemetry/api').trace.getTracerProvider().getDelegate().constructor.name)\n" + server)
-  m.pm2('start', 'shop.cjs', '--node-args', '--import procpulse-agent', '-e', join(m.dir, 'err.log'), '-o', join(m.dir, 'out.log'))
+  writeFileSync(join(m.dir, 'shop/package.json'), '{}')
+  writeFileSync(join(m.dir, 'shop/shop.cjs'), `const { NodeSDK } = require('@opentelemetry/sdk-node')
+const { OTLPTraceExporter } = require('@opentelemetry/exporter-trace-otlp-http')
+const { HttpInstrumentation } = require('@opentelemetry/instrumentation-http')
+new NodeSDK({ traceExporter: new OTLPTraceExporter({ url: 'http://127.0.0.1:${(collector.address() as any).port}/v1/traces' }), instrumentations: [new HttpInstrumentation()] }).start()
+const http = require('node:http')
+${server}`)
+  m.pm2('start', 'shop.cjs', '--cwd', join(m.dir, 'shop'), '--node-args', '--import procpulse-agent', '-e', join(m.dir, 'err.log'))
 
-  await within(20, m.logs, l => l.includes('already reports to'))
-  assert.match(m.logs(), /has its own tracing/)
-  assert.match(readFileSync(join(m.dir, 'out.log'), 'utf8'), /provider NoopTracerProvider/)
+  const { services } = await within(30, () => app.read('/api/operations'), o => o.services?.length)
+  assert.ok(JSON.stringify(services).includes('shop'))
+  // Long enough for the app to have traced what was sent to Procpulse, had it seen that.
+  await within(20, () => spans.length, n => n > 30)
+  assert.deepEqual([...new Set(spans.map(s => s.kind + s.name))].sort(), ['2GET', '3GET'])
+  assert.deepEqual(keys, [])
+
+  // A PM2 linked elsewhere stays linked.
+  assert.match(m.logs(), /already reports to/)
   assert.ok(!m.list().some(p => p.name === 'procpulse-helper'))
   assert.equal((await app.read('/api/servers')).length, 0)
 })

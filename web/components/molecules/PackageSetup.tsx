@@ -19,7 +19,7 @@ export default function PackageSetup({publicKey = '<public key>', secretKey = '<
       <Collapsible trigger="Good to know" defaultIsOpen={false}>
         <VStack gap={2}>
           <Text>It needs Node 22.15 or newer. It connects PM2, sends requests and metrics, and starts the helper that stops apps, changes their settings and reports server CPU and disk.</Text>
-          <Text>An app that already sets up OpenTelemetry, Sentry or Datadog keeps its own tracing. The rest still works.</Text>
+          <Text>An app that already sets up OpenTelemetry, Sentry or Datadog keeps it unchanged. Procpulse gets its requests too.</Text>
           <Text>Other apps on the same machine only need the package and the line, not the variables.</Text>
         </VStack>
       </Collapsible>

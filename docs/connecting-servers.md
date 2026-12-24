@@ -27,7 +27,7 @@ In the PM2 ecosystem file, after any `node_args` already there:
 
 Then deploy, or run `pm2 delete` and `pm2 start` on that file. This connects PM2, sends the app's requests and metrics, and starts the [helper](#helper). The log of the app says `[procpulse] connected PM2 and started the helper`.
 
-- **An app with its own tracing keeps it.** When its `package.json` lists the OpenTelemetry SDK, Langfuse, Sentry, Datadog, New Relic or Elastic, the package only connects PM2 and starts the helper. To send requests from such an app too, see [Requests](requests.md#the-app-already-uses-opentelemetry). `PROCPULSE_OTEL=on` or `off` overrides the check.
+- **An app with its own tracing keeps it, and Procpulse gets its requests too.** There is nothing to set up: see [Requests](requests.md#the-app-already-uses-opentelemetry). `PROCPULSE_OTEL=off` sends no requests or metrics from an app.
 - **A PM2 that already reports elsewhere, such as PM2 Plus, is not switched.** Run `pm2 unlink`, then restart the app. In a container the variables decide, so there it does switch.
 - Other apps under the same PM2 only need the package and the line.
 - The helper comes back whenever an app with the package starts, also after you delete it.

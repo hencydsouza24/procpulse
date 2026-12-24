@@ -1,8 +1,8 @@
 // Loaded into an app with node --import procpulse-agent. Sends its requests and metrics to Procpulse,
 // and under PM2 also links PM2 and starts the helper. Synchronous, so that require() of it works too.
 import { spawn } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
-import { createRequire, register } from 'node:module'
+import { readFileSync } from 'node:fs'
+import { createRequire, register, registerHooks } from 'node:module'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { parseEnv } from 'node:util'
@@ -10,6 +10,7 @@ import { isMainThread } from 'node:worker_threads'
 
 const require = createRequire(import.meta.url)
 const say = message => console.error(`[procpulse] ${message}`)
+const manifest = path => { try { return JSON.parse(readFileSync(path, 'utf8')) ?? {} } catch { return {} } }
 const read = path => { try { return readFileSync(path, 'utf8') } catch { return '' } }
 // In cluster mode PM2 unpacks this into the environment only after preloaded code has run.
 const appEnv = { ...JSON.parse(process.env.pm2_env ?? '{}'), ...process.env }
@@ -28,21 +29,115 @@ function findConnection() {
   } catch {}
 }
 
-/** Two OpenTelemetry setups in one process break each other, so an app that has its own keeps it. */
+/** Whether the app, or whoever starts it, sets up tracing of its own. */
 function hasOwnTelemetry() {
-  if (appEnv.PROCPULSE_OTEL) return appEnv.PROCPULSE_OTEL === 'off'
+  if (/opentelemetry|otel|sentry|dd-trace|newrelic|elastic-apm/i.test([appEnv.NODE_OPTIONS, ...process.execArgv].join(' '))) return true
   for (let dir = process.cwd(); ; dir = dirname(dir)) {
-    const file = join(dir, 'package.json')
-    if (existsSync(file)) {
-      try {
-        return Object.keys(JSON.parse(read(file)).dependencies ?? {}).some(name => /^(@opentelemetry\/sdk-(node|trace.*)|@langfuse\/otel|@sentry\/.+|dd-trace|newrelic|elastic-apm-node)$/.test(name))
-      } catch { return false }
-    }
+    // Every one up to the root: in a monorepo the tracing can be listed further up. Taking an app for one that has its own does no harm, the reverse does.
+    const { dependencies, devDependencies, optionalDependencies } = manifest(join(dir, 'package.json'))
+    if (Object.keys({ ...dependencies, ...devDependencies, ...optionalDependencies }).some(name => /^(@opentelemetry\/(sdk-(node|trace.*)|auto-instrumentations-node)|@vercel\/otel|@langfuse\/otel|@sentry\/.+|dd-trace|newrelic|elastic-apm-node)$/.test(name))) return true
     if (dir === dirname(dir)) return false
   }
 }
 
-function startTelemetry({ url, publicKey, secretKey }) {
+/**
+ * Two OpenTelemetry setups in one process break each other: they meet in global names and in marks left on what they wrap.
+ * This loads a copy with names of its own, and leaves the module cache as it was, so the app never meets it.
+ */
+function loadApart(load) {
+  const setAside = () => Object.keys(require.cache).filter(path => /[\\/](@opentelemetry|import-in-the-middle)[\\/]/.test(path)).map(path => {
+    const entry = [path, require.cache[path]]
+    delete require.cache[path]
+    return entry
+  })
+  const hooks = registerHooks({
+    load(url, context, next) {
+      const result = next(url, context)
+      if (!url.includes('/@opentelemetry/') || !result.source) return result
+      const source = String(result.source)
+        .replace(/(Symbol\.for\(["'`])((?:io\.)?opentelemetry\.)/g, '$1procpulse.$2')
+        .replace(/\b__(original|unwrap|wrapped|ot_middlewares)\b/g, '__procpulse_$1')
+        // Express routers: a second wrapper only finds the routes inside when the first one leaves them visible.
+        .replace('Object.defineProperty(patched, key, {', '$& enumerable: true,')
+      return { ...result, source }
+    },
+  })
+  const existing = setAside()
+  try { return load() } finally {
+    hooks.deregister()
+    setAside()
+    for (const [path, module] of existing) require.cache[path] = module
+  }
+}
+
+// How OpenTelemetry marks the sending of its own reports, so that nobody traces that.
+const SENDING = Symbol.for('OpenTelemetry SDK Context Key SUPPRESS_TRACING')
+const appContext = () => globalThis[Symbol.for('opentelemetry.js.api.1')]?.context
+const isAppSending = () => Boolean(appContext()?.active().getValue(SENDING))
+
+/** Marks what this exporter sends as such for the app's tracing too. */
+function unseenByApp(exporter) {
+  const send = exporter.export.bind(exporter)
+  exporter.export = (...args) => {
+    const context = appContext()
+    return context ? context.with(context.active().setValue(SENDING, true), () => send(...args)) : send(...args)
+  }
+  return exporter
+}
+
+/** Beside the app's own tracing: same data for Procpulse, nothing the app or its collector could notice. */
+function besideOwn() {
+  const { W3CTraceContextPropagator } = require('@opentelemetry/core')
+  const w3c = new W3CTraceContextPropagator()
+  const off = { enabled: false }
+  return {
+    // Outgoing trace headers belong to the app's own tracing.
+    textMapPropagator: { inject() {}, extract: w3c.extract.bind(w3c), fields: () => [] },
+    // What the app or its caller samples is about their collector.
+    sampler: { shouldSample: () => ({ decision: 2 }), toString: () => 'All' },
+    instrumentations: {
+      '@opentelemetry/instrumentation-http': { ignoreOutgoingRequestHook: isAppSending },
+      '@opentelemetry/instrumentation-undici': { ignoreRequestHook: isAppSending },
+      // These write trace ids into the app's log lines.
+      '@opentelemetry/instrumentation-bunyan': off, '@opentelemetry/instrumentation-pino': off, '@opentelemetry/instrumentation-winston': off,
+    },
+  }
+}
+
+/** OTEL_ variables describe the app's own setup: its collector, that collector's key, its sampling. What must not be instrumented still counts. */
+function withoutOtelEnv(run) {
+  const hidden = Object.entries(process.env).filter(([name]) => /^OTEL_(?!NODE_(EN|DIS)ABLED_INSTRUMENTATIONS$)/.test(name))
+  for (const [name] of hidden) delete process.env[name]
+  try { return run() } finally { Object.assign(process.env, Object.fromEntries(hidden)) }
+}
+
+/** Apps written as ES modules are only traced through a loader hook. */
+function traceImports(own) {
+  const load = createRequire(require.resolve('@opentelemetry/instrumentation'))
+  const hooks = load('import-in-the-middle/register-hooks.mjs')
+  if (own) {
+    // Older versions of Node only have a hook that cannot step aside.
+    if (!hooks.supportsSyncHooks()) return
+    // Reports to a list of our own, lib/register.js, so the app's instrumentation does not hear of it.
+    globalThis[Symbol.for('procpulse.imports')] = load('import-in-the-middle/lib/register.js')
+    const { resolveSync, loadSync } = load('import-in-the-middle/create-hook.mjs').createHook(import.meta)
+    // Only one such hook can wrap a module. When the app has one, now or later, it goes first.
+    let asking = false, appHasHook = false
+    const askAgain = () => {
+      asking = true
+      try { appHasHook = import.meta.resolve('node:http').includes('iitm') } finally { asking = false }
+      return appHasHook
+    }
+    registerHooks({
+      resolve: (specifier, context, next) => asking || askAgain() ? next(specifier, context) : resolveSync(specifier, context, next),
+      load: (url, context, next) => appHasHook ? next(url, context) : loadSync(url, context, next),
+    })
+  } else if (hooks.supportsSyncHooks()) hooks.register()
+  else register('@opentelemetry/instrumentation/hook.mjs', import.meta.url)
+}
+
+function startTelemetry({ url, publicKey, secretKey }, own) {
+  const { instrumentations, ...options } = own ? besideOwn() : {}
   const { NodeSDK } = require('@opentelemetry/sdk-node')
   const { getNodeAutoInstrumentations } = require('@opentelemetry/auto-instrumentations-node')
   const { OTLPTraceExporter } = require('@opentelemetry/exporter-trace-otlp-http')
@@ -50,18 +145,16 @@ function startTelemetry({ url, publicKey, secretKey }) {
   const { PeriodicExportingMetricReader } = require('@opentelemetry/sdk-metrics')
   const to = signal => ({ url: `${url}/v1/${signal}`, headers: { 'x-km-public': publicKey, 'x-km-secret': secretKey } })
 
-  // Apps written as ES modules are only traced through a loader hook.
-  const hooks = createRequire(require.resolve('@opentelemetry/instrumentation'))('import-in-the-middle/register-hooks.mjs')
-  if (hooks.supportsSyncHooks()) hooks.register()
-  else register('@opentelemetry/instrumentation/hook.mjs', import.meta.url)
+  traceImports(own)
 
   new NodeSDK({
     serviceName: appEnv.OTEL_SERVICE_NAME || appEnv.name || undefined,
-    traceExporter: new OTLPTraceExporter(to('traces')),
-    metricReaders: [new PeriodicExportingMetricReader({ exporter: new OTLPMetricExporter(to('metrics')) })],
+    traceExporter: unseenByApp(new OTLPTraceExporter(to('traces'))),
+    metricReaders: [new PeriodicExportingMetricReader({ exporter: unseenByApp(new OTLPMetricExporter(to('metrics'))) })],
     // PM2 already delivers the app's output.
     logRecordProcessors: [],
-    instrumentations: [getNodeAutoInstrumentations()],
+    instrumentations: [getNodeAutoInstrumentations(instrumentations)],
+    ...options,
   }).start()
 }
 
@@ -92,8 +185,9 @@ function start() {
   if (!connection) return say('off: set PM2_PUBLIC_KEY, PM2_SECRET_KEY and KEYMETRICS_NODE')
   connection.url = connection.url.replace(/\/+$/, '')
   if (appEnv.pm_id !== undefined) setTimeout(startSetup, 2000, connection).unref()
-  if (!hasOwnTelemetry()) startTelemetry(connection)
-  else if (appEnv.PROCPULSE_OTEL !== 'off') say('this app has its own tracing, so it was left alone. PROCPULSE_OTEL=on overrides that.')
+  if (appEnv.PROCPULSE_OTEL === 'off') return
+  if (hasOwnTelemetry()) withoutOtelEnv(() => loadApart(() => startTelemetry(connection, true)))
+  else startTelemetry(connection, false)
 }
 
 // Monitoring never stops an app from starting.

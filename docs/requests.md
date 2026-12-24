@@ -66,7 +66,18 @@ Checked with Next.js 16.5 and `@vercel/otel` 2.3 running locally, not yet in a r
 
 ### The app already uses OpenTelemetry
 
-Add an exporter for `/v1/traces` in its setup code. **If it also sends to another service, such as Langfuse, do not use `OTEL_EXPORTER_OTLP_HEADERS`:** every exporter in the app sends those headers, so the other service would receive your Procpulse key. Put the key in the address instead:
+With [`procpulse-agent`](connecting-servers.md) there is nothing to do. When the app's `package.json` or start command mentions the OpenTelemetry SDK, Langfuse, Sentry, Datadog, New Relic or Elastic, the package traces the app separately, next to what is there:
+
+- The app's own collector, such as one in Docker Compose or CloudWatch, receives the same as before. The package does not use the app's sampling or its `OTEL_…` variables, except the lists of instrumentations to turn on or off, and does not change the trace headers the app sends.
+- It also works when the app's own tracing is switched off or covers only some requests.
+- Spans the app creates itself, such as those of AI calls for Langfuse, go only to the app's own collector.
+- If the app runs as ES modules and loads OpenTelemetry's own import hook, that hook goes first. Procpulse then lists its requests as `(no route)` and without database calls. The same happens with ES modules on Node before 22.22.3 or 24.11.1.
+- Log lines get no trace ID from the package here, so a request does not list its log lines.
+- It costs about 40 MB of memory and up to 0.3 seconds at start.
+
+Checked with OpenTelemetry SDK 2 and 3. Not checked next to Sentry, Datadog, New Relic or Elastic: try it outside production first. `PROCPULSE_OTEL=off` turns it off.
+
+Without the package, add an exporter for `/v1/traces` in the app's setup code. **If it also sends to another service, such as Langfuse, do not use `OTEL_EXPORTER_OTLP_HEADERS`:** every exporter in the app sends those headers, so the other service would receive your Procpulse key. Put the key in the address instead:
 
 ```
 https://<public key>:<secret key>@procpulse.example.com/v1/traces
