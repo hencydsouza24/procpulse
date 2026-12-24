@@ -2,7 +2,7 @@ import {keepPreviousData, queryOptions, useQuery, type UseQueryOptions} from '@t
 import {ApiError, client} from './client.ts';
 import type {Range} from '@/hooks/useRange.ts';
 import type {
-  App, AppDetail, Check, CheckHistory, Dashboard, DashboardData, Issue, Key, LogLine, LogQuery, MapEdge, MapNode, Me, MetricList, MonitorEvent, Operation, ProcessDetail, Profile, Result, Rule, Server, Settings, Token, Release, Trace, TraceSummary, TrendData, User, Values,
+  App, AppDetail, Check, CheckHistory, Dashboard, DashboardData, Issue, Key, LogLine, LogQuery, MapEdge, MapNode, Me, MetricList, MonitorEvent, Operation, ProcessDetail, Profile, PublicStatus, Result, Rule, Server, Settings, Token, Release, Trace, TraceSummary, TrendData, User, Values,
 } from './types.ts';
 
 const LIVE = 2_000;
@@ -73,6 +73,7 @@ export const useTrace = (id: string) => useGet<Trace>('trace', '/trace', {id}, {
 export const useRules = () => useGet<Rule[]>('alerts', '/alerts');
 export const useChecks = () => useGet<Check[]>('checks', '/checks');
 export const useCheckHistory = (id: number, range: Range) => useGet<CheckHistory>('check', '/check', {id, ...range}, {refetchInterval: SLOW, placeholderData: keepPreviousData});
+export const usePublicStatus = () => useGet<PublicStatus>('status', '/status', undefined, {refetchInterval: SLOW});
 export const useChannels = () => useGet<{email: boolean}>('channels', '/channels', undefined, {refetchInterval: false});
 
 export const useMetrics = () => useGet<MetricList>('metrics', '/metrics', undefined, {refetchInterval: SLOW});

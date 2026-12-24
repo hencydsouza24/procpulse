@@ -6,10 +6,11 @@ import {Link} from '@astryxdesign/core/Link';
 import Reveal from '@/components/atoms/Reveal.tsx';
 import RangeControl from '@/components/molecules/RangeControl.tsx';
 import {COLORS, HEIGHT, Lines, Plot, WIDTH} from '@/components/molecules/Plot.tsx';
+import UptimeStrip, {STRIP_LEGEND} from '@/components/molecules/UptimeStrip.tsx';
 import {useTrends} from '@/api/queries.ts';
 import type {TrendData} from '@/api/types.ts';
 import {useRange} from '@/hooks/useRange.ts';
-import {bytes, processHref, when} from '@/lib/format.ts';
+import {bytes, percentUp, processHref, when} from '@/lib/format.ts';
 
 function Bars({title, at, series, colors}: {title: string; at: number[]; series: {name: string; values: number[]}[]; colors: string[]}) {
   const top = Math.max(1, ...at.map((_, i) => series.reduce((sum, s) => sum + s.values[i], 0)));
@@ -31,32 +32,23 @@ function Bars({title, at, series, colors}: {title: string; at: number[]; series:
 }
 
 function Uptime({at, processes, label}: {at: number[]; processes: TrendData['processes']; label: (p: TrendData['processes'][number]) => string}) {
-  const width = WIDTH / at.length;
-  const state = (v: number | null) => (v === null ? 'not reported' : v === 1 ? 'up' : v === 0 ? 'down' : `up ${Math.round(v * 100)}%`);
-  const color = (v: number | null) => (v === null ? 'var(--color-border)' : `var(--color-data-categorical-${v === 1 ? 'green' : v === 0 ? 'red' : 'orange'})`);
   return (
     <Card>
       <VStack gap={3}>
         <Text type="label">Up and down</Text>
         {processes.map(p => {
-          const percent = `${(Math.floor(p.uptime * 10000) / 100).toFixed(2)}%`;
+          const percent = percentUp(p.uptime);
           return (
             <VStack key={`${p.server}/${p.id}/${p.name}`} gap={1}>
               <HStack hAlign="between" gap={2}>
                 <Link href={processHref(p.server, p.id)}>{label(p)}</Link>
                 <Text type="supporting">{percent}</Text>
               </HStack>
-              <svg viewBox={`0 0 ${WIDTH} 18`} width="100%" height={18} preserveAspectRatio="none" role="img" aria-label={`${label(p)} was up ${percent} of the reported time`}>
-                {p.online.map((v, i) => (
-                  <rect key={at[i]} x={i * width + 1} y={v === 0 ? 0 : 3} width={width - 2} height={v === 0 ? 18 : 12} fill={color(v)}>
-                    <title>{`${when(at[i])}: ${state(v)}`}</title>
-                  </rect>
-                ))}
-              </svg>
+              <UptimeStrip at={at} values={p.online} format={when} label={`${label(p)} was up ${percent} of the reported time`} />
             </VStack>
           );
         })}
-        <Text type="supporting" color="secondary">Green up, orange partly, tall red down, grey not reported.</Text>
+        <Text type="supporting" color="secondary">{STRIP_LEGEND}</Text>
       </VStack>
     </Card>
   );

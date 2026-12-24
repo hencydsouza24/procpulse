@@ -5,6 +5,7 @@ import {Text} from '@astryxdesign/core/Text';
 import {Table, pixel, proportional, type TableColumn} from '@astryxdesign/core/Table';
 import Empty from '@/components/atoms/Empty.tsx';
 import type {Check} from '@/api/types.ts';
+import {percentUp} from '@/lib/format.ts';
 
 const DAY = 86_400_000;
 
@@ -19,12 +20,12 @@ export default function ChecksTable({checks, onOpen, renderActions}: {checks?: C
     {key: 'name', header: 'Name', width: proportional(2, {minWidth: 180}), renderCell: c => (
       <VStack gap={0}>
         <Text>{c.name}</Text>
-        <Text type="supporting" color="secondary">{c.target}</Text>
+        <Text type="supporting" color="secondary">{c.target}{c.isPublic ? ' · on the status page' : ''}</Text>
       </VStack>
     )},
     {key: 'last', header: 'Now', width: proportional(2, {minWidth: 220}), renderCell: c => <CheckState check={c} />},
     {key: 'latency', header: 'Answer time', width: pixel(120), renderCell: c => <Text>{c.last?.ok ? `${c.last.latency} ms` : '-'}</Text>},
-    {key: 'uptime', header: 'Up, 24h', width: pixel(100), renderCell: c => <Text>{c.uptime === null ? '-' : `${(Math.floor(c.uptime * 10000) / 100).toFixed(2)}%`}</Text>},
+    {key: 'uptime', header: 'Up, 24h', width: pixel(100), renderCell: c => <Text>{c.uptime === null ? '-' : percentUp(c.uptime)}</Text>},
     {key: 'sslExpires', header: 'Certificate', width: pixel(120), renderCell: c => <Text>{c.sslExpires ? `${Math.floor((c.sslExpires - Date.now()) / DAY)} days left` : '-'}</Text>},
     {key: 'history', header: '', width: pixel(115), renderCell: c => <Button label="History" size="sm" variant="ghost" onClick={() => onOpen(c)} />},
   ];

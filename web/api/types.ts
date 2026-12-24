@@ -49,9 +49,11 @@ export type Rule = Notified & {
   type: string; operator: string; threshold: number; metric?: string | null; servers: string[]; processes: string[]; action: string; cooldown: number; hold: number;
 };
 export type Check = Notified & {
-  kind: string; target: string; interval: number; timeout: number; status: number; body: string; retries: number; maxLatency: number; sslDays: number;
+  kind: string; target: string; interval: number; timeout: number; status: number; body: string; retries: number; maxLatency: number; sslDays: number; isPublic: number;
   uptime: number | null; sslExpires?: number; last?: {at: number; ok: boolean; detail: string; latency: number};
 };
+/** at holds the start of each day; days says how much of it the check was up. */
+export type PublicStatus = {at: number[]; checks: {name: string; state: 'up' | 'down' | 'paused' | 'waiting'; uptime: number | null; days: (number | null)[]}[]};
 export type CheckHistory = {points: {at: number; latency: number; ok: number}[]};
 
 export type Target = {server: string; id: number; name: string};

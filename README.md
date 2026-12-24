@@ -16,6 +16,7 @@ Self-hosted monitoring for [PM2](https://github.com/Unitech/pm2). Your servers r
 - Restart, reload and reset from the browser; stop, start, delete and host CPU, memory and disk with the [helper](docs/connecting-servers.md#helper)
 - Live logs with search, and stored history (30 days by default)
 - Alerts and HTTP/TCP uptime checks, sent to Slack or any webhook, email or PagerDuty; a rule can also restart or profile the app
+- A public [status page](docs/dashboard.md#public-status-page) for the uptime checks you choose
 - Your own dashboards, shared with the team
 - [Requests](docs/requests.md): slow endpoints and database queries, step by step, from any app that uses OpenTelemetry
 - Charts of any OpenTelemetry metric your apps report, also on your own dashboards
@@ -74,6 +75,7 @@ To monitor other machines, [deploy with HTTPS](docs/deploying.md) first.
 | Live logs, search, stored history | Working |
 | Server keys, users, API tokens | Working |
 | Alerts and uptime checks | Tested with local stand-ins, not real Slack, email or PagerDuty |
+| Public status page | Working |
 | Dashboards | Working |
 | MCP endpoint | Tested with the official SDK client |
 | Custom actions, custom metrics, CPU and heap profiling | Working, checked with a real app using `@pm2/io` |

@@ -29,6 +29,14 @@ Rules and checks can each send to a webhook (Slack, or anything that accepts a J
 
 Email needs `PROCPULSE_SMTP_URL` and `PROCPULSE_SMTP_FROM` in `.env`.
 
+### Public status page
+
+`/status` shows your uptime checks to anyone, without a login: name, up or down, and one bar per day for the last 30 days. Nothing is on it until you edit a check and tick **Show on the public status page**.
+
+It never shows addresses, error details, or that other checks exist. The name is public, so choose one you are happy to share. A check counts as down there once it would send an alert, so after its retries. History goes back as far as `PROCPULSE_RETENTION_DAYS` and can be a minute old.
+
+The page is part of Procpulse: when Procpulse is down, so is the page.
+
 ## Links and updates
 
 The address holds the page, time range, tab and log search, so you can bookmark or share a view. Links from before 0.5 (`/#/logs`) still work.

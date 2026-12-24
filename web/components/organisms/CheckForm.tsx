@@ -2,6 +2,7 @@ import {useState} from 'react';
 import {FormLayout} from '@astryxdesign/core/FormLayout';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {NumberInput} from '@astryxdesign/core/NumberInput';
+import {CheckboxInput} from '@astryxdesign/core/CheckboxInput';
 import {Selector} from '@astryxdesign/core/Selector';
 import ChannelFields, {initialChannel, toChannel} from '@/components/molecules/ChannelFields.tsx';
 import FormDialog from '@/components/molecules/FormDialog.tsx';
@@ -16,7 +17,7 @@ export default function CheckForm({existing, onClose}: {existing?: Check; onClos
   const [check, setCheck] = useState({
     name: existing?.name ?? '', kind: existing?.kind ?? 'http', target: existing?.target ?? '', interval: existing?.interval ?? 60, timeout: existing?.timeout ?? 10,
     status: existing?.status || null, body: existing?.body ?? '', retries: existing?.retries ?? 1, maxLatency: existing?.maxLatency || null,
-    sslDays: existing ? existing.sslDays || null : 14,
+    sslDays: existing ? existing.sslDays || null : 14, isPublic: Boolean(existing?.isPublic),
   });
   const [channel, setChannel] = useState(() => initialChannel(existing));
   const isHttp = check.kind === 'http';
@@ -47,6 +48,7 @@ export default function CheckForm({existing, onClose}: {existing?: Check; onClos
           </FormLayout>
         )}
         {isSecure && <NumberInput label="Warn before the certificate expires" isOptional min={0} units="days" value={check.sslDays} onChange={sslDays => setCheck({...check, sslDays})} />}
+        <CheckboxInput label="Show on the public status page" description="Anyone can then see its name, state and uptime, but not its address." value={check.isPublic} onChange={isPublic => setCheck({...check, isPublic})} />
       </FormLayout>
       <ChannelFields value={channel} onChange={setChannel} existing={existing} />
     </FormDialog>

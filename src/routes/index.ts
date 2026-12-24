@@ -46,11 +46,12 @@ const watchRoutes = (path: string, watch: Watch): Routes => ({
 })
 
 /** Open to anyone who can reach the server. */
-export const publicRoutes = ({ auth, key, hasSso }: Controllers): Routes<PublicContext> => ({
+export const publicRoutes = ({ auth, key, checks, hasSso }: Controllers): Routes<PublicContext> => ({
   'POST /api/node/verifyPM2': key.verify,
   'POST /api/login': auth.login,
   'POST /api/logout': auth.logout,
   'GET /api/auth': auth.methods,
+  'GET /api/status': async () => [200, await checks.publicStatus()],
   ...(hasSso && {
     'GET /api/oidc/login': auth.ssoStart,
     'GET /api/oidc/callback': auth.ssoFinish,

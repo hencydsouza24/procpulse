@@ -24,6 +24,7 @@ function AdminOnly() {
 export const router = createBrowserRouter([
   {element: <Root />, HydrateFallback: () => null, children: [
     {path: '/login', lazy: {Component: async () => (await import('@/pages/Login.tsx')).default}},
+    {path: '/status', lazy: {Component: async () => (await import('@/pages/Status.tsx')).default}},
     {element: <AppLayout />, children: [
       {path: '/', lazy: {Component: async () => (await import('@/pages/Overview.tsx')).default}},
       {path: '/apps', lazy: {Component: async () => (await import('@/pages/Apps.tsx')).default}},

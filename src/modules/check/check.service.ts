@@ -6,11 +6,14 @@ import type { Db } from '../db/db.service.ts'
 import { certificateExpiry, probe, type Probe, type Target } from './probe.ts'
 
 /** 0 or empty turns each of the options off; status 0 accepts anything below 400. */
-type Check = Channel & Target & { id: number; name: string; interval: number; retries: number; maxLatency: number; sslDays: number }
+type Check = Channel & Target & { id: number; name: string; interval: number; retries: number; maxLatency: number; sslDays: number; isPublic: number }
 
 const TICK_MS = 250
 const DAY_MS = 24 * 60 * 60 * 1000
 const SSL_EVERY_MS = 60 * 60 * 1000
+const STATUS_DAYS = 30
+/** Anyone can ask for the status page, so its history is read from the database at most this often. */
+const STATUS_CACHE_MS = 60_000
 
 function problem(v: any) {
   const target = v.kind === 'http' ? isWebUrl(v.target) : v.kind === 'tcp' && /^[^\s/]+:\d{1,5}$/.test(v.target) && URL.canParse('tcp://' + v.target)
@@ -26,6 +29,7 @@ export async function createChecks(db: Db, notifier: Notifier) {
   const failures = new Map<number, number>()
   const certificates = new Map<number, { checkedAt: number; expires?: number }>()
   let closed = false
+  let publicHistory: { readAt: number; rows: ReturnType<typeof readPublic> } | undefined
 
   const run = async (check: Check) => {
     const started = performance.now()
@@ -56,17 +60,23 @@ export async function createChecks(db: Db, notifier: Notifier) {
   const checks = await createWatches<Check>(db, notifier, {
     table: 'uptime_checks',
     key: 'check',
-    columns: ['kind', 'target', 'interval', 'timeout', 'status', 'body', 'retries', 'maxLatency', 'sslDays'],
+    columns: ['kind', 'target', 'interval', 'timeout', 'status', 'body', 'retries', 'maxLatency', 'sslDays', 'isPublic'],
     lists: [],
-    defaults: { interval: 60, timeout: 10, status: 0, retries: 0, maxLatency: 0, sslDays: 0 },
-    clean(v) { v.body = String(v.body ?? '').slice(0, 500) },
+    defaults: { interval: 60, timeout: 10, status: 0, retries: 0, maxLatency: 0, sslDays: 0, isPublic: 0 },
+    clean(v) {
+      v.body = String(v.body ?? '').slice(0, 500)
+      v.isPublic = Number(Boolean(v.isPublic))
+    },
     problem,
     async describe(id) {
       await db.flush()
       const { uptime } = await db.get('SELECT AVG(ok) AS uptime FROM check_samples WHERE check_id = ? AND at >= ?', id, Date.now() - DAY_MS)
       return { last: last.get(id), sslExpires: certificates.get(id)?.expires, uptime }
     },
-    changed(id) { for (const map of [failures, checked, certificates]) map.delete(id) },
+    changed(id) {
+      publicHistory = undefined
+      for (const map of [failures, checked, certificates]) map.delete(id)
+    },
     async removed(id) {
       await db.flush()
       await db.run('DELETE FROM check_samples WHERE check_id = ?', id)
@@ -82,8 +92,39 @@ export async function createChecks(db: Db, notifier: Notifier) {
     }
   }, TICK_MS)
 
+  async function readPublic() {
+    await db.flush()
+    const shown = await db.all<Pick<Check, 'id' | 'name' | 'retries'> & { paused: number }>('SELECT id, name, retries, paused FROM uptime_checks WHERE isPublic = 1 ORDER BY name, id')
+    const today = Math.floor(Date.now() / DAY_MS)
+    const days = Array.from({ length: STATUS_DAYS }, (_, i) => today - STATUS_DAYS + 1 + i)
+    const rows = shown.length ? await db.all<{ id: number; day: number; up: number; n: number }>(`SELECT check_id AS id, at / ${DAY_MS} AS day, SUM(ok) AS up, COUNT(*) AS n FROM check_samples
+      WHERE check_id IN (${shown.map(() => '?')}) AND at >= ? GROUP BY check_id, at / ${DAY_MS}`, ...shown.map(c => c.id), days[0] * DAY_MS) : []
+    return {
+      at: days.map(d => d * DAY_MS),
+      checks: shown.map(c => {
+        const own = rows.filter(r => r.id === c.id)
+        const n = own.reduce((sum, r) => sum + r.n, 0)
+        const byDay = new Map(own.map(r => [r.day, r.up / r.n]))
+        return { ...c, uptime: n ? own.reduce((sum, r) => sum + r.up, 0) / n : null, days: days.map(d => byDay.get(d) ?? null) }
+      }),
+    }
+  }
+  /** Down only once it would have alerted, so one lost packet does not worry visitors. */
+  const stateOf = (c: { id: number; paused: number; retries: number }) =>
+    (c.paused ? 'paused' : !last.has(c.id) ? 'waiting' : (failures.get(c.id) ?? 0) > c.retries ? 'down' : 'up')
+
   return {
     checks,
+    /** For anyone, without a login: only checks marked public, and never their address or what went wrong. */
+    async publicStatus() {
+      if (!publicHistory || Date.now() - publicHistory.readAt > STATUS_CACHE_MS) {
+        const rows = readPublic()
+        rows.catch(() => { publicHistory = undefined })
+        publicHistory = { readAt: Date.now(), rows }
+      }
+      const { at, checks: shown } = await publicHistory.rows
+      return { at, checks: shown.map(c => ({ name: c.name, state: stateOf(c), uptime: c.uptime, days: c.days })) }
+    },
     /** At most about 360 points. MIN(ok): a point covering several checks is bad when any of them failed. */
     async history(id: number, { from, to }: Span) {
       await db.flush()

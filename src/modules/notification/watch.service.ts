@@ -78,7 +78,7 @@ export async function createWatches<T extends { id: number }>(db: Db, notifier: 
       const values = columns.map(c => v[c])
       if (!old) {
         const added = await db.get<{ id: number }>(`INSERT INTO ${table} (${columns}) VALUES (${columns.map(() => '?')}) RETURNING id`, ...values)
-        await load()
+        await changed(added!.id)
         return { id: added!.id }
       }
       await db.run(`UPDATE ${table} SET ${columns.map(c => `${c} = ?`)} WHERE id = ?`, ...values, old.id)

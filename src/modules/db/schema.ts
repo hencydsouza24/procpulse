@@ -41,7 +41,7 @@ const ADDED: Record<string, string[][]> = {
     ...CHANNEL, ['metric', 'TEXT'], ['operator', "TEXT DEFAULT 'above'"], ['servers', "TEXT DEFAULT '[]'"], ['processes', "TEXT DEFAULT '[]'"],
     ['action', "TEXT DEFAULT ''"], ['hold', 'REAL DEFAULT 0'],
   ],
-  uptime_checks: [...CHANNEL, ['status', 'REAL DEFAULT 0'], ['retries', 'REAL DEFAULT 0'], ['maxLatency', 'REAL DEFAULT 0'], ['sslDays', 'REAL DEFAULT 0'], ['body', "TEXT DEFAULT ''"]],
+  uptime_checks: [...CHANNEL, ['status', 'REAL DEFAULT 0'], ['retries', 'REAL DEFAULT 0'], ['maxLatency', 'REAL DEFAULT 0'], ['sslDays', 'REAL DEFAULT 0'], ['body', "TEXT DEFAULT ''"], ['isPublic', 'REAL DEFAULT 0']],
 }
 
 /** Creates what is missing, also in a database from an older version. */

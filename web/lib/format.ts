@@ -9,6 +9,9 @@ export const bytes = (value?: number) =>
 /** A length given in milliseconds. */
 export const millis = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(v >= 10_000 ? 0 : 1)} s` : `${v >= 10 ? Math.round(v) : Math.round(v * 10) / 10} ms`);
 
+/** Rounded down, so 100% means it never failed. */
+export const percentUp = (share: number) => `${(Math.floor(share * 10000) / 100).toFixed(2)}%`;
+
 /** The name of a part of the service map, without its kind. */
 export const partName = (id: string) => id.slice(id.indexOf(' ') + 1);
 /** How many of the calls failed, as a percentage. */

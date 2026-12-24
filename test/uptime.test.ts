@@ -98,3 +98,29 @@ test('a certificate close to expiry alerts', { timeout: 20_000 }, async t => {
   await eventually(async () => s.state.alerts, a => a.some(x => /^site: certificate expires in [45] days/.test(x)))
   assert.ok((await app.read('/api/checks'))[0].sslExpires > Date.now())
 })
+
+test('the status page is open to all, and shows only public checks without their address or error', { timeout: 20_000 }, async t => {
+  const app = await boot(t)
+  const s = await site(t)
+  const status = async () => (await fetch(app.url + '/api/status')).json() as any
+  const { id } = await (await app.post('/api/checks', { ...s.check, name: 'secret thing' })).json() as any
+  await eventually(() => app.read('/api/checks'), c => c[0].last?.ok === true)
+  assert.deepEqual((await status()).checks, [])
+
+  await app.post('/api/checks', { id, name: 'Shop', isPublic: true })
+  const up = await eventually(status, x => x.checks[0]?.state === 'up')
+  assert.deepEqual(Object.keys(up.checks[0]).sort(), ['days', 'name', 'state', 'uptime'])
+  assert.equal(up.checks[0].uptime, 1)
+  assert.equal(up.at.length, 30)
+  assert.deepEqual(up.checks[0].days.slice(-2), [null, 1])
+
+  await app.post('/api/checks', { id, retries: 1 })
+  s.state.status = 500
+  const down = await eventually(status, x => x.checks[0].state === 'down')
+  assert.doesNotMatch(JSON.stringify(down), /500|127\.0\.0\.1|secret/)
+
+  await app.post('/api/checks/pause', { id, paused: true })
+  assert.equal((await status()).checks[0].state, 'paused')
+  await app.post('/api/checks', { id, isPublic: false })
+  assert.deepEqual((await status()).checks, [])
+})

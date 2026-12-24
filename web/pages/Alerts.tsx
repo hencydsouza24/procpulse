@@ -3,6 +3,7 @@ import {parseAsString, useQueryState} from 'nuqs';
 import {HStack, VStack} from '@astryxdesign/core/Stack';
 import {Heading} from '@astryxdesign/core/Text';
 import {Banner} from '@astryxdesign/core/Banner';
+import {Link} from '@astryxdesign/core/Link';
 import {Button} from '@astryxdesign/core/Button';
 import RowMenu from '@/components/molecules/RowMenu.tsx';
 import CheckForm from '@/components/organisms/CheckForm.tsx';
@@ -62,7 +63,10 @@ export default function Alerts() {
       <VStack gap={3}>
         <HStack hAlign="between" vAlign="center">
           <Heading level={2}>Uptime checks</Heading>
-          {isAdmin && <Button label="Add check" variant="primary" onClick={() => void setOpen('check-new')} />}
+          <HStack gap={4} vAlign="center">
+            {checks.data?.some(c => c.isPublic) && <Link href="/status">Status page</Link>}
+            {isAdmin && <Button label="Add check" variant="primary" onClick={() => void setOpen('check-new')} />}
+          </HStack>
         </HStack>
         <ChecksTable checks={checks.data} onOpen={c => void setOpen(`history-${c.id}`)} renderActions={isAdmin ? item => actions('check', item) : undefined} />
       </VStack>
