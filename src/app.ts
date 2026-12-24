@@ -77,8 +77,8 @@ export async function start(opts: Options) {
   const dashboards = createDashboardService(db, store, metrics)
   const mcp = createMcp({ store, monitor, tokens, traces, metrics, dashboards, rules: alerts.rules, checks })
   const updates = createUpdates(opts.releasesUrl)
-  const auth = createAuthService(users)
   const oidc = opts.oidc && createOidc(opts.oidc, opts.publicUrl!.replace(/\/$/, '') + '/api/oidc/callback')
+  const auth = createAuthService(db, users, name => oidc?.roleOf(name))
 
   const http = createServer(async (req, res) => {
     try {
@@ -103,7 +103,7 @@ export async function start(opts: Options) {
 
   const controllers: Controllers = {
     auth: createAuthController({ auth, users, oidc, isHttps: Boolean(opts.publicUrl?.startsWith('https:')) }),
-    user: createUserController(users, auth, oidc),
+    user: createUserController(users, oidc),
     key: createKeyController(keys, gateway, opts.publicUrl),
     token: createTokenController(tokens),
     monitor: createMonitorController(monitor),

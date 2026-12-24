@@ -72,7 +72,7 @@ git pull && docker compose up -d --build
 
 With a released image, set `PROCPULSE_IMAGE` and run `docker compose pull && docker compose up -d`.
 
-A restart signs everyone out. History, users, keys and rules are kept.
+People stay signed in, and history, users, keys and rules are kept.
 
 ## Volumes, backup and restore
 

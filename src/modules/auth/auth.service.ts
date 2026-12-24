@@ -1,6 +1,7 @@
 // Sessions and the limit on password guesses.
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
+import type { Db } from '../db/db.service.ts'
 import { ApiError } from '../errors/ApiError.ts'
 import type { Role, User, Users } from '../user/user.service.ts'
 
@@ -9,28 +10,30 @@ const LOCK_MS = 15 * 60 * 1000
 const MAX_FAILURES = 5
 
 const sessionId = (req: IncomingMessage) => /(?:^|;\s*)session=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1] ?? ''
+const sha = (v: string) => createHash('sha256').update(v).digest('hex')
 
-export function createAuthService(users: Users) {
-  // shortcut: sessions and lockouts live in memory, a restart signs everyone out.
-  // A role is stored only for provider sign-ins; local users are looked up on each request.
-  const sessions = new Map<string, { name: string; expires: number; role?: Role }>()
+/** `ssoRole` says what someone from the provider may do now. Roles are never stored, so a change counts at once for open sessions. */
+export function createAuthService(db: Db, users: Users, ssoRole: (name: string) => Role | undefined) {
+  // shortcut: lockouts live in memory, a restart clears them.
   const failures = new Map<string, { count: number; until: number }>()
 
   return {
     async currentUser(req: IncomingMessage): Promise<User | undefined> {
-      const session = sessions.get(sessionId(req))
-      if (!session || session.expires <= Date.now()) return
-      return session.role ? { name: session.name, role: session.role } : users.find(session.name)
+      const id = sessionId(req)
+      const session = id && await db.get<{ name: string; sso: number; role: Role | null }>(`SELECT s.name, s.sso, u.role FROM sessions s
+        LEFT JOIN users u ON u.name = s.name WHERE s.hash = ? AND s.expires > ?`, sha(id), Date.now())
+      if (!session) return
+      const role = session.sso ? ssoRole(session.name) : session.role
+      return role ? { name: session.name, role } : undefined
     },
     /** Returns the new session's id. */
-    signIn(name: string, role?: Role) {
+    async signIn(name: string, isSso = false) {
       const id = randomBytes(32).toString('base64url')
-      sessions.set(id, { name, role, expires: Date.now() + SESSION_MS })
+      await db.run('DELETE FROM sessions WHERE expires <= ?', Date.now())
+      await db.run('INSERT INTO sessions (hash, name, sso, expires) VALUES (?, ?, ?, ?)', sha(id), name, Number(isSso), Date.now() + SESSION_MS)
       return id
     },
-    signOut: (req: IncomingMessage) => void sessions.delete(sessionId(req)),
-    /** Password logins only: provider sessions carry their own role and are not local users. */
-    signOutUser: (name: string) => sessions.forEach((s, id) => { if (s.name === name && !s.role) sessions.delete(id) }),
+    signOut: (req: IncomingMessage) => db.run('DELETE FROM sessions WHERE hash = ?', sha(sessionId(req))),
 
     async checkPassword(address: string | undefined, name: string, password: string) {
       const key = `${address} ${name.slice(0, 40)}`

@@ -9,6 +9,8 @@ export type User = { name: string; role: Role }
 const derive = promisify(scrypt) as (password: string, salt: Buffer, length: number) => Promise<Buffer>
 
 export function createUserService(db: Db) {
+  /** Password logins only: someone from the provider can have the same name. */
+  const signOut = (name: string) => db.run('DELETE FROM sessions WHERE name = ? AND sso = 0', name)
   const byName = (name: string) => db.get('SELECT name, salt, hash, role FROM users WHERE name = ?', name)
   return {
     async find(name: string): Promise<User | undefined> {
@@ -30,8 +32,12 @@ export function createUserService(db: Db) {
       const salt = randomBytes(16)
       await db.run(`INSERT INTO users (name, salt, hash, role) VALUES (?, ?, ?, ?)
         ON CONFLICT (name) DO UPDATE SET salt = excluded.salt, hash = excluded.hash, role = excluded.role`, name, salt, await derive(password, salt, 64), role)
+      await signOut(name)
     },
-    remove: (name: string) => db.run('DELETE FROM users WHERE name = ?', name),
+    async remove(name: string) {
+      await db.run('DELETE FROM users WHERE name = ?', name)
+      await signOut(name)
+    },
   }
 }
 export type Users = ReturnType<typeof createUserService>

@@ -16,7 +16,7 @@ Without a shell, set `PROCPULSE_ADMIN_PASSWORD`: when there are no users yet, Pr
 
 Passwords need 12 or more characters and are stored as salted scrypt hashes. Five wrong attempts for a name lock it for 15 minutes. Behind a reverse proxy all requests share one address, so anyone can trigger that lock for a known name.
 
-Sessions last 7 days and end when the server restarts.
+Sessions last 7 days, also across restarts and updates. Changing a user's password signs them out everywhere. Only a hash of each session is stored.
 
 ## Single sign-on (OIDC)
 
@@ -40,7 +40,7 @@ Only emails on one of the two lists get in; with both empty nobody does. The pas
 Both kinds of account have the same rights for their role. They differ in this:
 
 - One person with both is two separate accounts, and actions are recorded under whichever name signed in.
-- Deleting a local user signs them out at once. Someone removed at your provider stays signed in here until their session ends (up to 7 days) or Procpulse restarts.
+- Deleting a local user signs them out at once. Someone removed only at your provider stays signed in here until their session ends (up to 7 days). To shut them out sooner, take their email off the two lists and restart Procpulse.
 - A local user can still sign in with a password, skipping your provider and its two-factor check. For single sign-on only, delete the local users.
 
 ### tinyauth

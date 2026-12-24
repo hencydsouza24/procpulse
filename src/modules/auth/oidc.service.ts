@@ -12,6 +12,7 @@ export function createOidc(opts: OidcOptions, redirectUri: string) {
   const lower = (list: string[]) => new Set(list.map(email => email.trim().toLowerCase()).filter(Boolean))
   const admins = lower(opts.admins)
   const viewers = lower(opts.viewers)
+  const roleOf = (email: string): Role | undefined => (admins.has(email) ? 'admin' : viewers.has(email) ? 'viewer' : undefined)
   const issuer = new URL(opts.issuer)
   // Plain HTTP is only ever accepted for a provider on this machine.
   const local = issuer.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(issuer.hostname)
@@ -26,8 +27,9 @@ export function createOidc(opts: OidcOptions, redirectUri: string) {
     })
 
   return {
+    roleOf,
     /** Everyone the lists let in. On both lists means admin, as at sign-in. */
-    people: (): User[] => [...new Set([...admins, ...viewers])].map(name => ({ name, role: admins.has(name) ? 'admin' : 'viewer' })),
+    people: (): User[] => [...new Set([...admins, ...viewers])].map(name => ({ name, role: roleOf(name)! })),
 
     async begin() {
       const flow = { verifier: client.randomPKCECodeVerifier(), state: client.randomState(), nonce: client.randomNonce(), expires: Date.now() + FLOW_MS }
@@ -61,7 +63,7 @@ export function createOidc(opts: OidcOptions, redirectUri: string) {
       const claims = tokens.claims()!
       const info = typeof claims.email === 'string' ? claims : await client.fetchUserInfo(provider, tokens.access_token, claims.sub)
       const email = typeof info.email === 'string' ? info.email.toLowerCase() : ''
-      const role: Role | undefined = admins.has(email) ? 'admin' : viewers.has(email) ? 'viewer' : undefined
+      const role = roleOf(email)
       return email && info.email_verified !== false && role ? { name: email, role } : 'denied'
     },
   }

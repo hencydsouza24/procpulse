@@ -18,10 +18,10 @@ export function createAuthController({ auth, users, oidc, isHttps }: { auth: Aut
     async login({ req, body }: PublicContext): Promise<Reply> {
       if (typeof body?.name !== 'string' || typeof body?.password !== 'string') throw new ApiError(400, 'name and password required')
       const user = await auth.checkPassword(req.socket.remoteAddress, body.name, body.password)
-      return [200, user, cookie(auth.signIn(user.name), SESSION_MS / 1000)]
+      return [200, user, cookie(await auth.signIn(user.name), SESSION_MS / 1000)]
     },
-    logout({ req }: PublicContext): Reply {
-      auth.signOut(req)
+    async logout({ req }: PublicContext): Promise<Reply> {
+      await auth.signOut(req)
       return [200, {}, cookie('', 0)]
     },
     async ssoStart({ res }: PublicContext) {
@@ -39,7 +39,7 @@ export function createAuthController({ auth, users, oidc, isHttps }: { auth: Aut
         const flowId = /(?:^|;\s*)oidc=([\w-]+)/.exec(req.headers.cookie ?? '')?.[1] ?? ''
         const user = await oidc!.finish(flowId, url.search)
         if (user === 'denied') return fail(res, 403, 'This account is not allowed to use Procpulse.')
-        res.writeHead(302, { location: '/', ...cookie(auth.signIn(user.name, user.role), SESSION_MS / 1000) }).end()
+        res.writeHead(302, { location: '/', ...cookie(await auth.signIn(user.name, true), SESSION_MS / 1000) }).end()
       } catch (error) {
         console.warn(`sign-in failed: ${(error as Error).message}`)
         fail(res, 401, 'Sign-in failed. Try again.')

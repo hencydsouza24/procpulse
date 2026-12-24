@@ -2,6 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { start } from '../src/app.ts'
+import type { DbOptions } from '../src/modules/db/db.service.ts'
+import { emptyDb } from './helpers.ts'
 
 // A stand-in identity provider: discovery, token and userinfo, which is all the code flow calls.
 async function provider(t: any, email: string) {
@@ -26,14 +28,16 @@ async function provider(t: any, email: string) {
   return { issuer: `http://127.0.0.1:${(http.address() as any).port}`, setNonce: (value: string) => { nonce = value } }
 }
 
-async function boot(t: any, email: string) {
-  const idp = await provider(t, email)
+async function boot(t: any, email: string, { idp = undefined as Awaited<ReturnType<typeof provider>> | undefined, admins = ['Boss@Example.com'], db = { dbPath: ':memory:' } as DbOptions } = {}) {
+  idp ??= await provider(t, email)
   const app = await start({
-    publicKey: 'pub', secretKey: 'sec', dbPath: ':memory:', port: 0, publicUrl: 'http://procpulse.test',
-    oidc: { issuer: idp.issuer, clientId: 'procpulse', clientSecret: 'shh', admins: ['Boss@Example.com'], viewers: ['intern@example.com'] },
+    publicKey: 'pub', secretKey: 'sec', ...db, port: 0, publicUrl: 'http://procpulse.test',
+    oidc: { issuer: idp.issuer, clientId: 'procpulse', clientSecret: 'shh', admins, viewers: ['intern@example.com'] },
   })
-  t.after(() => app.close())
-  return { url: `http://127.0.0.1:${app.port}`, idp }
+  let closed: Promise<void> | undefined
+  const close = () => closed ??= app.close()
+  t.after(close)
+  return { url: `http://127.0.0.1:${app.port}`, idp, close }
 }
 
 const go = (url: string, cookie = '') => fetch(url, { redirect: 'manual', headers: { cookie } })
@@ -68,6 +72,22 @@ test('single sign-on admins have the same rights, and appear beside local users'
     { name: 'boss@example.com', role: 'admin', source: 'sso' },
     { name: 'intern@example.com', role: 'viewer', source: 'sso' },
   ])
+})
+
+test('a session outlives a restart, but not being taken off the lists', async t => {
+  const { db, drop } = await emptyDb()
+  const first = await boot(t, 'boss@example.com', { db })
+  const { session } = await signIn(first.url, first.idp)
+  await first.close()
+
+  const second = await boot(t, '', { db, idp: first.idp })
+  assert.equal((await go(second.url + '/api/users', session)).status, 200)
+  await second.close()
+
+  const third = await boot(t, '', { db, idp: first.idp, admins: ['someone@example.com'] })
+  assert.equal((await go(third.url + '/api/me', session)).status, 401)
+  await third.close()
+  await drop()
 })
 
 test('a viewer email gets the viewer role', async t => {
