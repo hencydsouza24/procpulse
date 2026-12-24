@@ -58,7 +58,7 @@ TINYAUTH_OIDC_CLIENTS_PROCPULSE_TRUSTEDREDIRECTURIS: https://procpulse.example.c
 
 - **Exception stacks and source context** can contain secrets or personal data. Give logins only to people who may see it.
 - **A server key** lets a holder send fake data as any server name. Keep it out of version control, and revoke it if it leaks.
-- **An admin API token** can stop and delete processes. See [Agent access](agents.md).
+- **An admin API token** can stop and delete processes, and change alerts, checks and dashboards. See [Agent access](agents.md).
 - **Uptime checks** make Procpulse connect to any address an admin enters, including internal ones.
 - **Logs** are stored in the database and may hold secrets your apps print.
 - **Always use HTTPS** between machines.

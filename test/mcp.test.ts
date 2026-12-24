@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { connected, eventually } from './helpers.ts'
 
@@ -42,4 +43,48 @@ test('tokens gate MCP; viewers read, only admin tokens control; controls are rec
   assert.deepEqual((await asViewer('search_logs', { search: 'line', until: new Date(start + 2000).toISOString() })).map((l: any) => l.line), ['line 1000'])
   assert.match((await asViewer('search_logs', { until: 'last week' })).error, /ISO/)
   assert.ok((await asViewer('recent_events')).some((e: any) => e.message === 'restart by token admin-bot: done'))
+
+  // Alerts, checks and dashboards: everyone reads, only admin tokens change.
+  const rule = { name: 'busy', type: 'cpu', threshold: 90, webhook: 'http://127.0.0.1:9/secret-path' }
+  assert.equal((await asViewer('save_alert', rule)).ok, false)
+  assert.deepEqual(await asViewer('list_alerts'), [])
+  assert.match((await asAdmin('save_alert', { name: 'x', type: 'cpu' })).error, /webhook/)
+  const { id } = await asAdmin('save_alert', rule)
+  assert.equal((await asAdmin('save_alert', { id, threshold: 80 })).id, id)
+  const [saved] = await asViewer('list_alerts')
+  assert.deepEqual([saved.name, saved.threshold, saved.hasWebhook], ['busy', 80, true])
+  assert.ok(!JSON.stringify(saved).includes('secret-path'))
+  assert.deepEqual(await asAdmin('pause_item', { kind: 'alert', id, paused: true }), { ok: true })
+  assert.equal((await asViewer('list_alerts'))[0].paused, true)
+
+  const check = await asAdmin('save_check', { name: 'port', kind: 'tcp', target: new URL(app.url).host, webhook: rule.webhook })
+  await eventually(() => asViewer('list_checks'), c => c[0]?.last?.ok === true)
+  assert.equal((await asViewer('check_history', { id: check.id }))[0].ok, 1)
+
+  const { id: servedBy, name } = server.processes[0]
+  const board = await asAdmin('save_dashboard', { name: 'Main', charts: [{ title: 'CPU', metric: 'cpu', targets: [{ server: server.name, id: servedBy, name }] }] })
+  assert.equal((await asViewer('get_dashboard', { id: board.id })).charts[0].title, 'CPU')
+  assert.match((await asViewer('get_dashboard', { id: 999 })).error, /no such dashboard/)
+  assert.equal((await asViewer('delete_item', { kind: 'dashboard', id: board.id })).ok, false)
+  for (const [kind, id] of [['alert', saved.id], ['check', check.id], ['dashboard', board.id]]) assert.deepEqual(await asAdmin('delete_item', { kind, id }), { ok: true })
+  assert.deepEqual([await asViewer('list_alerts'), await asViewer('list_checks'), await asViewer('list_dashboards')], [[], [], []])
+})
+
+test('an agent is told where to start, which tools change things, and finds /llms.txt without a login', { timeout: 30_000 }, async t => {
+  const app = await connected(t)
+  const { token } = await (await app.post('/api/tokens', { name: 'bot', role: 'viewer' })).json() as any
+  const client = new Client({ name: 'test', version: '1' })
+  await client.connect(new StreamableHTTPClientTransport(new URL(app.url + '/mcp'), { requestInit: { headers: { authorization: 'Bearer ' + token } } }))
+  t.after(() => client.close())
+  const { tools } = await client.listTools()
+  const instructions = client.getInstructions()!
+  for (const name of instructions.match(/\b[a-z]+_[a-z]+\b/g)!) assert.ok(tools.some(x => x.name === name), name)
+  assert.deepEqual(tools.filter(x => !x.annotations?.readOnlyHint).map(x => x.name).sort(),
+    ['control_process', 'delete_item', 'pause_item', 'save_alert', 'save_check', 'save_dashboard', 'test_message'])
+
+  const skill = readFileSync(new URL('../skills/procpulse/SKILL.md', import.meta.url), 'utf8')
+  for (const [, name] of skill.matchAll(/`([a-z]+_[a-z]+)`/g)) assert.ok(tools.some(x => x.name === name), `the skill names ${name}`)
+  const page = await fetch(app.url + '/llms.txt')
+  assert.match(page.headers.get('content-type')!, /^text\/plain/)
+  assert.match(await page.text(), /\/mcp/)
 })

@@ -1,0 +1,27 @@
+# Procpulse
+
+> Self-hosted monitoring for apps run by PM2: servers, processes, logs, exceptions, requests, metrics, alerts and uptime checks. You are reading a file from someone's own Procpulse server.
+
+Everything except this file, the public status page and the sign-in page needs a login or a token.
+
+## For AI agents
+
+- MCP endpoint: /mcp on this server (streamable HTTP), with the header "Authorization: Bearer <token>". A person with an admin login creates the token under "Agent access (MCP)". A viewer token reads; an admin token can also control processes and change alerts, checks and dashboards.
+- Skill for setting up and investigating: npx skills add hencydsouza24/procpulse
+- [Agent access](https://github.com/hencydsouza24/procpulse/blob/main/docs/agents.md): every tool, and the risks
+
+## Setting up an app
+
+- [Connecting servers](https://github.com/hencydsouza24/procpulse/blob/main/docs/connecting-servers.md): the npm package procpulse-agent, four variables and one line in the PM2 config
+- [Requests and metrics](https://github.com/hencydsouza24/procpulse/blob/main/docs/requests.md): apps without PM2, or with their own OpenTelemetry setup
+- [Troubleshooting](https://github.com/hencydsouza24/procpulse/blob/main/docs/troubleshooting.md)
+
+## Running Procpulse
+
+- [Deploying](https://github.com/hencydsouza24/procpulse/blob/main/docs/deploying.md): Docker, HTTPS, Render, settings, backups
+- [Database](https://github.com/hencydsouza24/procpulse/blob/main/docs/database.md): SQLite or Postgres
+- [Users and security](https://github.com/hencydsouza24/procpulse/blob/main/docs/security.md)
+
+## Public
+
+- /status: uptime of the checks its owner made public; as JSON at /api/status

@@ -74,7 +74,8 @@ export async function start(opts: Options) {
     ['/v1/traces', createReceiver(keys, body => traces.add(readSpans(body)))],
     ['/v1/metrics', createReceiver(keys, body => metrics.add(readPoints(body)))],
   ])
-  const mcp = createMcp(store, monitor, tokens, traces, metrics)
+  const dashboards = createDashboardService(db, store, metrics)
+  const mcp = createMcp({ store, monitor, tokens, traces, metrics, dashboards, rules: alerts.rules, checks })
   const updates = createUpdates(opts.releasesUrl)
   const auth = createAuthService(users)
   const oidc = opts.oidc && createOidc(opts.oidc, opts.publicUrl!.replace(/\/$/, '') + '/api/oidc/callback')
@@ -108,7 +109,7 @@ export async function start(opts: Options) {
     monitor: createMonitorController(monitor),
     app: createAppController(createAppService(store, monitor)),
     store: createStoreController(store),
-    dashboard: createDashboardController(createDashboardService(db, store, metrics)),
+    dashboard: createDashboardController(dashboards),
     alert: createWatchController(alerts.rules),
     check: createWatchController(checks.checks),
     trace: createTraceController(traces),

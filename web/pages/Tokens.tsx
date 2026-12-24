@@ -39,7 +39,7 @@ export default function Tokens() {
   ];
 
   return (
-    <Page title="Agent access (MCP)" error={errorOf(create, revoke, tokens)} intro="Let an AI agent read status, logs and errors. An admin token can also control processes.">
+    <Page title="Agent access (MCP)" error={errorOf(create, revoke, tokens)} intro="Let an AI agent read status, logs and errors. An admin token can also control processes and change alerts, checks and dashboards.">
       <form onSubmit={submit}>
         <HStack gap={3} vAlign="end" wrap="wrap">
           <TextInput label="Name" value={name} onChange={setName} placeholder="claude" />
@@ -51,6 +51,8 @@ export default function Tokens() {
         <VStack gap={3}>
           <Banner status="warning" title="Copy this now. The token is not shown again." />
           <CodeBlock language="bash" isWrapped width="100%" code={`claude mcp add --transport http procpulse ${location.origin}/mcp --header "Authorization: Bearer ${create.data.token}"`} />
+          <Text>Optional: a skill that teaches it to set up apps and investigate problems.</Text>
+          <CodeBlock language="bash" isWrapped width="100%" code="npx skills add hencydsouza24/procpulse" />
         </VStack>
       )}
       <Table<Token> data={tokens.data ?? []} columns={columns} idKey="id" emptyState={<Empty isLoading={!tokens.data} title="No tokens yet" description="Create one above, then paste the command into your agent." />} />

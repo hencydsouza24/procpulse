@@ -41,6 +41,7 @@ npx pm2 unlink && npx pm2 kill
 | `src/modules/db/` | The one way to the database. Write each query once, so that it runs in SQLite and in Postgres; tables are in `schema.ts` |
 | `src/user.ts` | Command that adds a user |
 | `public/helper.mjs` | Helper run on monitored servers |
+| `skills/` | The skill for AI agents. Installed from `main`, so it must match the latest release |
 | `agent/` | The `procpulse-agent` package. Its version must match the release; the release workflow publishes it on npm. The helper is copied in when it is packed |
 | `web/api/` | Requests: one hook per read (`queries.ts`) and per change (`mutations.ts`) |
 | `web/pages/` | One file per address, listed in `web/router.tsx` |

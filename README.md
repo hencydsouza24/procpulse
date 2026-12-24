@@ -21,7 +21,7 @@ Self-hosted monitoring for [PM2](https://github.com/Unitech/pm2). Your servers r
 - [Requests](docs/requests.md): slow endpoints and database queries, step by step, from any app that uses OpenTelemetry
 - Charts of any OpenTelemetry metric your apps report, also on your own dashboards
 - A service map: which app calls which app, database and outside service, and where it fails
-- An [MCP endpoint](docs/agents.md) so AI agents can read status and logs, and control processes if you allow it
+- An [MCP endpoint](docs/agents.md) so AI agents can investigate problems, and manage alerts and processes if you allow it, with a [skill](docs/agents.md) that shows them how
 - Server keys, API tokens and users managed from the dashboard
 - Single sign-on (OIDC), or local logins, with admin and viewer roles, with lockout after repeated wrong passwords
 - One small container, data on a volume or in [your own Postgres](docs/database.md), such as Supabase

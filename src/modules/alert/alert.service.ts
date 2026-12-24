@@ -14,8 +14,8 @@ const TICK_MS = 250
 /** OpenTelemetry metrics change once a minute. */
 const METRIC_TICK_MS = 1000
 const LOOP_WINDOW_MS = 10 * 60 * 1000
-const TYPES = ['process-down', 'server-offline', 'restart-loop', 'cpu', 'memory', 'exception', 'metric', 'otel-metric']
-const ACTIONS = ['restart', 'reload', 'cpu-profile', 'heap-profile']
+export const TYPES = ['process-down', 'server-offline', 'restart-loop', 'cpu', 'memory', 'exception', 'metric', 'otel-metric']
+export const ACTIONS = ['restart', 'reload', 'cpu-profile', 'heap-profile']
 // An action can end the condition that fired it, so without a pause it could repeat forever.
 const MIN_ACTION_COOLDOWN = 60
 const COMPARE: Record<string, { says: string; test: (value: number, threshold: number) => boolean }> = {
