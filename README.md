@@ -18,7 +18,7 @@ Self-hosted monitoring for [PM2](https://github.com/Unitech/pm2). Your servers r
 - Alerts and HTTP/TCP uptime checks, sent to Slack or any webhook, email or PagerDuty; a rule can also restart or profile the app
 - A public [status page](docs/dashboard.md#public-status-page) for the uptime checks you choose
 - Your own dashboards, shared with the team
-- [Requests](docs/requests.md): slow endpoints and database queries, step by step, from any app that uses OpenTelemetry
+- [Requests](docs/requests.md): slow endpoints and database queries, step by step, from any app that uses OpenTelemetry, also [on Vercel](docs/requests.md#a-nextjs-app-on-vercel)
 - Charts of any OpenTelemetry metric your apps report, also on your own dashboards
 - A service map: which app calls which app, database and outside service, and where it fails
 - An [MCP endpoint](docs/agents.md) so AI agents can investigate problems, and manage alerts and processes if you allow it, with a [skill](docs/agents.md) that shows them how
@@ -38,7 +38,7 @@ cp .env.example .env
 Set `PROCPULSE_PUBLIC_KEY` (any name) and `PROCPULSE_SECRET_KEY` (`openssl rand -hex 32`) in `.env`, then:
 
 ```sh
-docker compose up -d --build     # or skip the build: set PROCPULSE_IMAGE=ghcr.io/hencydsouza24/procpulse:0.9.0 in .env and drop --build
+docker compose up -d --build     # or skip the build: set PROCPULSE_IMAGE=ghcr.io/hencydsouza24/procpulse:0.10.0 in .env and drop --build
 docker compose run --rm procpulse node src/user.ts alice admin   # asks for a password
 ```
 
@@ -80,6 +80,7 @@ To monitor other machines, [deploy with HTTPS](docs/deploying.md) first.
 | MCP endpoint | Tested with the official SDK client |
 | Custom actions, custom metrics, CPU and heap profiling | Working, checked with a real app using `@pm2/io` |
 | Requests and service map (OpenTelemetry tracing) | Working, checked with a real Express and MongoDB app |
+| Requests of Next.js apps on Vercel | Checked with a real Next.js app run locally, not on Vercel itself |
 | OpenTelemetry metrics | Working, checked with a real Node.js app |
 | OpenTelemetry logs, for apps that PM2 does not run | Working, checked with a real app using Winston |
 

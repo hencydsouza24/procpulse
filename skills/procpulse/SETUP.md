@@ -20,7 +20,7 @@ Needs Node 22.15 or newer, and the user's Procpulse address.
 5. **Restart.** `pm2 delete` and `pm2 start` on that file, or a deploy: a plain `pm2 restart` keeps the old arguments. This interrupts the app, so agree on the moment with the user.
 6. **Check.** The app's log says `[procpulse] connected PM2 and started the helper`, and the server is online under **Servers** or in `list_servers` within a minute.
 
-An app with its own tracing (OpenTelemetry SDK, Langfuse, Sentry, Datadog, New Relic, Elastic) keeps it, and then sends no requests to Procpulse. To add them, or for an app without PM2, read https://github.com/hencydsouza24/procpulse/blob/main/docs/requests.md
+An app with its own tracing (OpenTelemetry SDK, Langfuse, Sentry, Datadog, New Relic, Elastic) keeps it, and then sends no requests to Procpulse. To add them, or for an app without PM2, such as Next.js on Vercel, read https://github.com/hencydsouza24/procpulse/blob/main/docs/requests.md
 
 When the server does not appear, read https://github.com/hencydsouza24/procpulse/blob/main/docs/troubleshooting.md
 

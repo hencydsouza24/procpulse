@@ -69,6 +69,20 @@ test('a request that another traced program made is listed under its own name', 
   assert.deepEqual([kept.id, kept.duration], [id, 1200])
 })
 
+// Shaped like what Next.js 16.5 sends through @vercel/otel 2.3.
+test('a Next.js request on Vercel counts, though the step above it stays with Vercel', async t => {
+  const app = await boot(t, { traceSettleMs: 20 })
+  const id = 'e'.repeat(28) + '0001'
+  await send(app.url, from('shop-web',
+    span(id, '02', '01', CLIENT, 'fetch GET https://api.example.com/price?email=a@example.com', 5, 40, { 'http.method': 'GET', 'http.url': 'https://api.example.com/price?email=a@example.com', 'net.peer.name': 'api.example.com', 'net.peer.port': '443', 'http.status_code': 200 }),
+    span(id, '01', 'ff', SERVER, 'GET /products/[id]', 0, 1500, { 'http.method': 'GET', 'http.target': '/products/7?email=a@example.com', 'http.route': '/products/[id]', 'http.status_code': 200 }),
+  ))
+  const [kept] = await eventually(() => app.read('/api/traces'), l => l.length === 1)
+  assert.deepEqual([kept.service, kept.name, kept.duration], ['shop-web', 'GET /products/[id]', 1500])
+  const trace = await app.read('/api/trace?id=' + id)
+  assert.deepEqual(trace.spans.map((s: any) => s.name).sort(), ['GET /products/[id]', 'GET api.example.com'])
+})
+
 test('what people typed, asked or searched for is never stored', async t => {
   const app = await boot(t, { traceSettleMs: 20 })
   const id = 'e'.repeat(28) + '0000'

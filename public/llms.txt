@@ -13,7 +13,7 @@ Everything except this file, the public status page and the sign-in page needs a
 ## Setting up an app
 
 - [Connecting servers](https://github.com/hencydsouza24/procpulse/blob/main/docs/connecting-servers.md): the npm package procpulse-agent, four variables and one line in the PM2 config
-- [Requests and metrics](https://github.com/hencydsouza24/procpulse/blob/main/docs/requests.md): apps without PM2, or with their own OpenTelemetry setup
+- [Requests and metrics](https://github.com/hencydsouza24/procpulse/blob/main/docs/requests.md): apps without PM2, such as Next.js on Vercel, or with their own OpenTelemetry setup
 - [Troubleshooting](https://github.com/hencydsouza24/procpulse/blob/main/docs/troubleshooting.md)
 
 ## Running Procpulse

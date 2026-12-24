@@ -46,6 +46,10 @@ Render does not notice new images by itself. The release workflow of this reposi
 
 Each release then deploys its exact version. If you do not own the repository, use **Manual Deploy**, **Deploy latest reference** in Render instead.
 
+## Vercel
+
+Vercel cannot run Procpulse: servers and alerts need connections and timers that never stop, and it ends both after some minutes. An app on Vercel can [send its requests](requests.md#a-nextjs-app-on-vercel) to a Procpulse that runs elsewhere.
+
 ## Settings
 
 | Variable | Default | Meaning |

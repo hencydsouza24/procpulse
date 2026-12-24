@@ -22,6 +22,48 @@ OTEL_EXPORTER_OTLP_PROTOCOL=http/json
 NODE_OPTIONS=--require=@opentelemetry/auto-instrumentations-node/register
 ```
 
+### A Next.js app on Vercel
+
+Vercel has no PM2, so the app sends its requests by itself, through Vercel's own package.
+
+1. In Procpulse, open **Servers** and create a key named after the app.
+2. In the app: `npm install @vercel/otel @opentelemetry/api`
+3. In the Vercel project, under **Settings**, **Environment Variables**, add these for Production. Mark the secret key as sensitive.
+
+   ```sh
+   KEYMETRICS_NODE=https://procpulse.example.com
+   PM2_PUBLIC_KEY=<public key>
+   PM2_SECRET_KEY=<secret key>
+   ```
+4. Save this as `instrumentation.ts` next to the `app` or `pages` folder (so inside `src` if you use one), and deploy:
+
+   ```ts
+   import { OTLPHttpJsonTraceExporter, registerOTel } from '@vercel/otel'
+
+   export function register() {
+     if (!process.env.KEYMETRICS_NODE) return
+     registerOTel({
+       serviceName: process.env.VERCEL_PROJECT_NAME,
+       traceExporter: new OTLPHttpJsonTraceExporter({
+         url: `${process.env.KEYMETRICS_NODE}/v1/traces`,
+         headers: { 'x-km-public': `${process.env.PM2_PUBLIC_KEY}`, 'x-km-secret': `${process.env.PM2_SECRET_KEY}` },
+       }),
+     })
+   }
+   ```
+
+If the file is already there, add only the `traceExporter` to its `registerOTel` call.
+
+- **Set the exporter in code, as above.** With only the `OTEL_EXPORTER_OTLP_…` variables, `@vercel/otel` sends nothing here once Vercel's own collector is on for the project.
+- Vercel's own tracing is not affected.
+- Leave the variables out of Preview, or previews are counted together with production.
+- Pages served from Vercel's cache run no code, so they are not counted. Routes on the edge runtime are listed as `GET (no route)`.
+- Logs and metrics are not sent. An [uptime check](dashboard.md) on the app's address works as for any other.
+- The key says **No PM2 server** under **Servers**, although it is in use.
+- Procpulse has to be reachable from the internet.
+
+Checked with Next.js 16.5 and `@vercel/otel` 2.3 running locally, not yet in a real Vercel deployment.
+
 ### The app already uses OpenTelemetry
 
 Add an exporter for `/v1/traces` in its setup code. **If it also sends to another service, such as Langfuse, do not use `OTEL_EXPORTER_OTLP_HEADERS`:** every exporter in the app sends those headers, so the other service would receive your Procpulse key. Put the key in the address instead:

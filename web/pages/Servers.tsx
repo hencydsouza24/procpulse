@@ -13,6 +13,7 @@ import RemoveServerDialog from '@/components/organisms/RemoveServerDialog.tsx';
 import HelperDialog from '@/components/organisms/HelperDialog.tsx';
 import {HelperStep, LinkStep, Step} from '@/components/molecules/SetupSteps.tsx';
 import PackageSetup from '@/components/molecules/PackageSetup.tsx';
+import VercelSetup from '@/components/molecules/VercelSetup.tsx';
 import {Collapsible} from '@astryxdesign/core/Collapsible';
 import {errorOf} from '@/api/client.ts';
 import {useKeys, useServers} from '@/api/queries.ts';
@@ -59,7 +60,7 @@ export default function Servers() {
   ];
   const keyColumns: TableColumn<Key>[] = [
     {key: 'label', header: 'Name', width: proportional(1, {minWidth: 120})},
-    {key: 'server', header: 'Used by', width: proportional(1, {minWidth: 120}), renderCell: key => <Text>{key.server ?? 'Not used yet'}</Text>},
+    {key: 'server', header: 'Used by', width: proportional(1, {minWidth: 120}), renderCell: key => <Text>{key.server ?? 'No PM2 server'}</Text>},
     {key: 'publicKey', header: 'Public key', width: proportional(1, {minWidth: 150})},
     {key: 'at', header: 'Created', width: pixel(190), renderCell: key => <Text>{dateTime(key.at)}</Text>},
     {key: 'actions', header: '', align: 'end', width: pixel(110), renderCell: key => <Button label="Revoke" size="sm" variant="secondary" onClick={() => revoke(key)} />},
@@ -89,6 +90,7 @@ export default function Servers() {
               <HelperStep title="2. Add the helper (recommended)" isDone={Boolean(linked?.hasHelper && !linked.helperOutdated)} />
                 </VStack>
               </Collapsible>
+              <VercelSetup publicKey={created.publicKey} secretKey={created.secretKey} />
               <HStack gap={2} hAlign="end">
                 <Button label={linked ? 'Done' : 'Close'} variant={linked ? 'primary' : 'secondary'} onClick={() => createKey.reset()} />
               </HStack>
