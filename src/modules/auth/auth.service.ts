@@ -42,7 +42,12 @@ export function createAuthService(db: Db, users: Users, ssoRole: (name: string) 
       if (attempt.count >= MAX_FAILURES) throw new ApiError(429, 'too many attempts, try again in 15 minutes')
       // Counted before the slow hash so parallel guesses cannot slip past the limit.
       failures.set(key, { count: attempt.count + 1, until: Date.now() + LOCK_MS })
-      const user = await users.check(name, password)
+      const user = await users.check(name, password).catch(error => {
+        // Never checked, so it was no guess. Lowered and not reset, because others may be counted meanwhile.
+        const counted = failures.get(key)
+        if (counted) counted.count--
+        throw error
+      })
       if (!user) throw new ApiError(401, 'wrong name or password')
       failures.delete(key)
       return user

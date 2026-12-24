@@ -11,9 +11,12 @@ export type Span = {
 
 const SQL = new Set(['postgresql', 'mysql', 'mariadb', 'sqlite', 'mssql', 'microsoft.sql_server', 'cockroachdb', 'oracle', 'oracle.db'])
 
-/** The shape of a statement, without the values in it. */
+/**
+ * The shape of a statement, without the values in it. Double quotes stay around plain names only.
+ * A closing quote is optional, so an open one is read once and not again from every character.
+ */
 const withoutValues = (sql: string) =>
-  sql.replace(/'(?:[^'\\]|\\.|'')*'?|"(?:[^"\\]|\\.)*@[^"]*"/g, '?').replace(/\b\d[\w.]*\b/g, '?').replace(/\s+/g, ' ').trim()
+  sql.replace(/'(?:[^'\\]|\\.|'')*'?|"(?:[^"\\]|\\.)*"?/gs, quoted => (/^"[^"'@]*"$/.test(quoted) ? quoted : '?')).replace(/\b\d[\w.]*\b/g, '?').replace(/\s+/g, ' ').trim()
 
 // Span names and attributes can hold prompts, addresses and phone numbers, so names are built from known fields.
 function describe(span: any, get: ReturnType<typeof attributesOf>): { kind: SpanKind; name: string } {

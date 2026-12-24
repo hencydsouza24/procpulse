@@ -16,6 +16,8 @@ Without a shell, set `PROCPULSE_ADMIN_PASSWORD`: when there are no users yet, Pr
 
 Passwords need 12 or more characters and are stored as salted scrypt hashes. Five wrong attempts for a name lock it for 15 minutes. Behind a reverse proxy all requests share one address, so anyone can trigger that lock for a known name.
 
+Only two passwords are checked at a time, the newest attempt first, so a flood of guesses slows other sign-ins far less. Past 200 waiting attempts the oldest is refused. For a public login page, also limit requests to `/api/login` in your proxy.
+
 Sessions last 7 days, also across restarts and updates. Changing a user's password signs them out everywhere. Only a hash of each session is stored.
 
 ## Single sign-on (OIDC)

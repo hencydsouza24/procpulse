@@ -7,7 +7,7 @@ import type { Metrics, Store, Event } from '../store/store.service.ts'
 export type Send = (message: unknown) => void
 export type Host = { cpu: number; memoryUsed: number; memoryTotal: number; diskUsed: number; diskTotal: number }
 export type Result = { ok: boolean; message?: string; data?: unknown }
-type Server = { name: string; online: boolean; offlineSince?: number; status?: any; send?: Send; helper?: Send; helperHash?: string; host?: Host; sampled: Map<number, number>; recent: Map<number, { cpu: number; memory: number }[]> }
+type Server = { name: string; online: boolean; offlineSince?: number; status?: any; processes: Process[]; info?: ReturnType<typeof toInfo>; send?: Send; helper?: Send; helperHash?: string; host?: Host; sampled: Map<number, number>; recent: Map<number, { cpu: number; memory: number }[]> }
 
 const SAMPLE_MS = 10_000
 const RECENT = 60
@@ -31,10 +31,19 @@ const version = (v: any) => v?.revision
   ? { branch: String(v.branch ?? '').slice(0, 100), revision: String(v.revision).slice(0, 40), hasChanges: Boolean(v.unstaged) }
   : undefined
 
+// A server can report anything, so each value gets the type that readers expect. Left out when it is missing or no number.
+const text = (v: unknown) => (v == null ? undefined : String(v)) as string
+const number = (v: unknown) => (v == null || !Number.isFinite(Number(v)) ? undefined : Number(v)) as number
+
+const toInfo = (host: any) => ({
+  hostname: text(host?.hostname), platform: text(host?.platform), uptime: number(host?.uptime), load: Array.isArray(host?.loadavg) ? host.loadavg.map(number) as number[] : undefined,
+  totalMemory: number(host?.total_mem), nodeVersion: text(host?.node_version), pm2Version: text(host?.pm2_version),
+})
+
 const toProcess = (p: any) => ({
-  id: p.pm_id as number, name: p.name as string, status: p.status as string, cpu: p.cpu as number, memory: p.memory as number,
-  restarts: p.restart_time as number, startedAt: p.pm_uptime as number, mode: p.exec_mode as string,
-  script: p.path as string, interpreter: p.interpreter as string, environment: p.node_env ? String(p.node_env).slice(0, 60) : undefined, version: version(p.versioning), metrics: metrics(p.axm_monitor),
+  id: number(p.pm_id), name: text(p.name), status: text(p.status), cpu: number(p.cpu), memory: number(p.memory),
+  restarts: number(p.restart_time), startedAt: number(p.pm_uptime), mode: text(p.exec_mode),
+  script: text(p.path), interpreter: text(p.interpreter), environment: p.node_env ? String(p.node_env).slice(0, 60) : undefined, version: version(p.versioning), metrics: metrics(p.axm_monitor),
   actions: (p.axm_actions ?? []).filter((a: any) => a.action_type === 'custom').map((a: any) => String(a.action_name)) as string[],
 })
 export type Process = ReturnType<typeof toProcess>
@@ -54,14 +63,19 @@ export function createMonitor(store: Store, helperHash?: string) {
 
   const server = (name: string) => {
     let found = servers.get(name)
-    if (!found) servers.set(name, found = { name, online: false, sampled: new Map(), recent: new Map() })
+    if (!found) servers.set(name, found = { name, online: false, processes: [], sampled: new Map(), recent: new Map() })
     return found
   }
-  const processes = (s: Server): Process[] => (s.status?.data?.process ?? []).map(toProcess)
+  /** Reads all of a report before keeping any of it, so a malformed one throws here and changes nothing. */
+  const keep = (s: Server, status: any) => {
+    const processes: Process[] = (status?.data?.process ?? []).map(toProcess)
+    Object.assign(s, { status, processes, info: toInfo(status?.data?.server) })
+    sample(s)
+  }
 
   const sample = (s: Server) => {
     const at = Date.now()
-    for (const p of processes(s)) {
+    for (const p of s.processes) {
       if (at - (s.sampled.get(p.id) ?? 0) < SAMPLE_MS) continue
       s.sampled.set(p.id, at)
       store.addSample(s.name, p.id, p.name, { at, cpu: p.cpu, memory: p.memory, restarts: p.restarts, metrics: p.metrics }, p.status === 'online')
@@ -100,10 +114,10 @@ export function createMonitor(store: Store, helperHash?: string) {
   function receive(s: Server, channel: string, payload: any) {
     switch (channel) {
       case 'status':
-        if (payload?.data) { s.status = payload; sample(s) }
+        if (payload?.data) keep(s, payload)
         return
       case 'status:patch':
-        if (s.status) { s.status = jsonPatch.applyPatch(s.status, payload, true, false).newDocument; sample(s) }
+        if (s.status) keep(s, jsonPatch.applyPatch(s.status, payload, true, false).newDocument)
         return
       case 'logs':
         if (typeof payload?.data !== 'string') return
@@ -137,11 +151,11 @@ export function createMonitor(store: Store, helperHash?: string) {
 
   const viaHelper = async (name: string, processId: number, action: string, settings?: unknown): Promise<Result> => {
     const s = servers.get(name)
-    const target = s && processes(s).find(p => p.id === processId)
+    const target = s?.processes.find(p => p.id === processId)
     if (!s?.online || !target) return { ok: false, message: 'no such process on a connected server' }
     if (!s.helper) return { ok: false, message: `${action} needs the Procpulse helper on this server` }
     const id = ++nextCommand
-    const result = await command(`${name} helper ${id}`, () => s.helper!({ id, action, processId, processName: target.name, settings }))
+    const result = await command(`${name} helper ${id}`, ()=> s.helper!({ id, action, processId, processName: target.name, settings }))
     return result.message === 'not allowed' ? { ok: false, message: 'the helper on this server is too old, download it again' } : result
   }
 
@@ -150,15 +164,15 @@ export function createMonitor(store: Store, helperHash?: string) {
     async audited(who: string, name: string, processId: number, what: string, run: () => Result | Promise<Result>): Promise<Result> {
       // Looked up first, because a deleted process has no name afterwards.
       const s = servers.get(name)
-      const process = (s && processes(s).find(p => p.id === processId)?.name) ?? 'unknown'
+      const process = s?.processes.find(p => p.id === processId)?.name ?? 'unknown'
       const result = await run()
       record({ at: Date.now(), server: name, process, processId, type: 'action', message: `${what} by ${who}: ${result.ok ? 'done' : 'failed, ' + (result.message ?? 'PM2 refused')}` })
       return result
     },
     /** Whether PM2 on a connected server runs this app, and so already delivers its output. */
     hasProcess: ({ service, host, pid }: { service: string; host: string; pid: number }) => [...servers.values()].some(s => {
-      const { server, process = [] } = s.status?.data ?? {}
-      return s.online && process.some((p: any) => p.name === service || (p.pid === pid && server?.hostname === host))
+      const { server, process } = s.status?.data ?? {}
+      return s.online && (process ?? []).some((p: any) => p.name === service || (p.pid === pid && server?.hostname === host))
     }),
     settings: (name: string, processId: number) => viaHelper(name, processId, 'settings'),
     configure: (name: string, processId: number, settings: unknown) => viaHelper(name, processId, 'configure', settings),
@@ -200,7 +214,7 @@ export function createMonitor(store: Store, helperHash?: string) {
 
     async control(name: string, processId: number, action: string): Promise<Result> {
       const s = servers.get(name)
-      const target = s && processes(s).find(p => p.id === processId)
+      const target = s?.processes.find(p => p.id === processId)
       if (!s?.online || !target) return { ok: false, message: 'no such process on a connected server' }
       if (action === 'restart' || action === 'reload' || action === 'reset' || action === 'start') {
         // Restarting a stopped process starts it, which the agent allows.
@@ -214,7 +228,7 @@ export function createMonitor(store: Store, helperHash?: string) {
 
     async action(name: string, processId: number, actionName: string): Promise<Result> {
       const s = servers.get(name)
-      const target = s && processes(s).find(p => p.id === processId)
+      const target = s?.processes.find(p => p.id === processId)
       if (!s?.online || !target?.actions.includes(actionName)) return { ok: false, message: 'no such action' }
       return command(`${name} action ${actionName} ${processId}`, () =>
         s.send!({ channel: 'trigger:action', payload: { action_name: actionName, process_id: processId, app_name: target.name } }))
@@ -222,7 +236,7 @@ export function createMonitor(store: Store, helperHash?: string) {
 
     profile(name: string, processId: number, type: 'cpu' | 'heap', seconds: number): Result {
       const s = servers.get(name)
-      const target = s && processes(s).find(p => p.id === processId)
+      const target = s?.processes.find(p => p.id === processId)
       if (!s?.online || !target) return { ok: false, message: 'no such process on a connected server' }
       const action = type === 'cpu' ? 'km:cpu:profiling' : 'km:heap:sampling'
       const trigger = (step: string, opts = {}) =>
@@ -241,30 +255,24 @@ export function createMonitor(store: Store, helperHash?: string) {
       if (deleteHistory) await store.removeServer(name)
     },
 
-    servers: () => [...servers.values()].filter(s => s.status).map(s => {
-      const host = s.status.data?.server ?? {}
-      return {
-        name: s.name,
-        online: s.online,
-        offlineSince: s.offlineSince,
-        hasHelper: Boolean(s.helper),
-        // Helpers from before this check never say hello, so they count as outdated.
-        helperOutdated: Boolean(s.helper) && s.helperHash !== helperHash,
-        host: s.host,
-        server: {
-          hostname: host.hostname, platform: host.platform, uptime: host.uptime, load: host.loadavg,
-          totalMemory: host.total_mem, nodeVersion: host.node_version, pm2Version: host.pm2_version,
-        },
-        processes: processes(s).map(p => {
-          const recent = s.recent.get(p.id) ?? []
-          return { ...p, recentCpu: recent.map(r => r.cpu), recentMemory: recent.map(r => r.memory) }
-        }),
-      }
-    }),
+    servers: () => [...servers.values()].filter(s => s.status).map(s => ({
+      name: s.name,
+      online: s.online,
+      offlineSince: s.offlineSince,
+      hasHelper: Boolean(s.helper),
+      // Helpers from before this check never say hello, so they count as outdated.
+      helperOutdated: Boolean(s.helper) && s.helperHash !== helperHash,
+      host: s.host,
+      server: s.info!,
+      processes: s.processes.map(p => {
+        const recent = s.recent.get(p.id) ?? []
+        return { ...p, recentCpu: recent.map(r => r.cpu), recentMemory: recent.map(r => r.memory) }
+      }),
+    })),
 
     async process(name: string, processId: number, span: Span) {
       const s = servers.get(name)
-      const found = s && processes(s).find(p => p.id === processId)
+      const found = s?.processes.find(p => p.id === processId)
       if (!s || !found) return
       const [history, events] = await Promise.all([store.history(name, processId, found.name, span), store.events(50, { server: name, pid: processId })])
       return { server: name, online: s.online, hasHelper: Boolean(s.helper), process: found, history, events }

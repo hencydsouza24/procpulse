@@ -58,6 +58,9 @@ export async function createAlerts(db: Db, { addEvent, onEvent }: Store, monitor
     addEvent({ at: Date.now(), server, process, processId, type: 'action', message: `${rule.action} by alert "${rule.name}": ${result.ok ? 'done' : 'failed, ' + (result.message ?? 'PM2 refused')}` })
   }
 
+  // Nobody waits for an action, and an error nobody handles would end the whole process.
+  const actionFailed = (error: Error) => console.error(`alert action failed: ${error.message}`)
+
   const recentRestarts = (key: string, count: number) => {
     const seen = (restarts.get(key) ?? []).filter(r => Date.now() - r.at < LOOP_WINDOW_MS)
     if (seen.at(-1)?.count !== count) seen.push({ at: Date.now(), count })
@@ -67,7 +70,7 @@ export async function createAlerts(db: Db, { addEvent, onEvent }: Store, monitor
 
   const reportException = (rule: Rule, e: Subject & { message: string }) => {
     const subject = { server: e.server, process: e.process, processId: e.processId }
-    if (notifier.reportMoment(`rule ${rule.id} ${e.server} ${e.process}`, rule, `${rule.name}: ${e.process} on ${e.server} threw: ${e.message}`, subject)) void act(rule, subject)
+    if (notifier.reportMoment(`rule ${rule.id} ${e.server} ${e.process}`, rule, `${rule.name}: ${e.process} on ${e.server} threw: ${e.message}`, subject)) act(rule, subject).catch(actionFailed)
   }
 
   const checkMetric = async (rule: Rule) => {
@@ -105,7 +108,7 @@ export async function createAlerts(db: Db, { addEvent, onEvent }: Store, monitor
             : [value !== undefined && p.status === 'online' && test(value, rule.threshold),
               rule.type === 'cpu' ? `CPU ${says} ${rule.threshold}%` : rule.type === 'memory' ? `memory ${says} ${rule.threshold} MB` : `${rule.metric} ${says} ${rule.threshold}`]
           const subject = { server: s.name, process: p.name, processId: p.id }
-          if (notifier.report(key, failing, rule, `${rule.name}: ${p.name} on ${s.name} ${what}`, subject)) void act(rule, subject)
+          if (notifier.report(key, failing, rule, `${rule.name}: ${p.name} on ${s.name} ${what}`, subject)) act(rule, subject).catch(actionFailed)
         }
       }
     }

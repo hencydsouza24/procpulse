@@ -193,7 +193,7 @@ export async function createStore(db: Db, { retentionDays = 30, maxLogs = 1_000_
       if (until) { where.push('at <= ?'); args.push(until) }
       if (search) { where.push("line LIKE ? ESCAPE '!'"); args.push(`%${search.replace(/[!%_]/g, '!$&')}%`) }
       const rows = await db.all<LogLine>(`SELECT id, at, server, process, pid AS processId, stream, line FROM logs
-        ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY id DESC LIMIT ?`, ...args, Math.min(limit, 1000))
+        ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY id DESC LIMIT ?`, ...args, Math.min(Math.max(Math.trunc(limit), 1), 1000))
       return rows.reverse()
     },
 
