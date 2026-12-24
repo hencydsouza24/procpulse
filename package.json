@@ -1,6 +1,6 @@
 {
   "name": "procpulse",
-  "version": "0.10.2",
+  "version": "0.11.0",
   "description": "Self-hosted PM2 monitoring dashboard",
   "scripts": {
     "test": "node --test test/*.test.ts",
