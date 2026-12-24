@@ -9,15 +9,17 @@ export const procpulseTheme = defineTheme({
   extends: neutralTheme,
   // Its digits can share one width, so live numbers stay put and columns line up. Poppins' cannot.
   typography: {
-    scale: {base: 15, ratio: 1.2},
+    // Its letters are wide, so 14px reads like 15px in most fonts; small steps keep headings from shouting over the data.
+    scale: {base: 14, ratio: 1.15},
     body: {family: 'Plus Jakarta Sans', fallbacks: FALLBACKS},
     heading: {family: 'Plus Jakarta Sans', fallbacks: FALLBACKS, weights: {3: 'bold', 4: 'bold'}},
   },
-  tokens: {'--size-element-sm': '32px', '--size-element-md': '36px', '--size-element-lg': '40px'},
+  // The bar at the top of a phone is a side-nav too.
+  components: {'side-nav': {base: {width: '224px'}, 'mode:topbar': {width: '100%'}}},
   adaptations: {
     rules: [
-      // Neutral already raises text to 16px here; controls have to be big enough for a finger too.
-      {when: {pointer: 'coarse', width: {below: 'lg'}}, value: {tokens: {'--size-element-sm': '40px', '--size-element-md': '44px', '--size-element-lg': '48px'}}},
+      // 16px because phones zoom in on smaller inputs; controls have to be big enough for a finger.
+      {when: {pointer: 'coarse', width: {below: 'lg'}}, value: {typography: {scale: {base: 16, ratio: 1.125}}, tokens: {'--size-element-sm': '40px', '--size-element-md': '44px', '--size-element-lg': '48px'}}},
     ],
   },
 });

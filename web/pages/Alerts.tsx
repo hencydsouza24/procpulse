@@ -61,7 +61,7 @@ export default function Alerts() {
         <RulesTable rules={rules.data} renderActions={isAdmin ? item => actions('rule', item) : undefined} />
       </VStack>
       <VStack gap={3}>
-        <HStack hAlign="between" vAlign="center">
+        <HStack hAlign="between" vAlign="center" gap={2} wrap="wrap">
           <Heading level={2}>Uptime checks</Heading>
           <HStack gap={4} vAlign="center">
             {checks.data?.some(c => c.isPublic) && <Link href="/status">Status page</Link>}

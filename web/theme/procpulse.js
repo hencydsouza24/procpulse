@@ -19,60 +19,60 @@ export const procpulseTheme = {
   name: 'procpulse',
   __built: true,
   tokens: {
-    "--font-size-4xs": "0.375rem",
-    "--font-size-3xs": "0.4375rem",
+    "--font-size-4xs": "0.4375rem",
+    "--font-size-3xs": "0.5rem",
     "--font-size-2xs": "0.5625rem",
-    "--font-size-xs": "0.625rem",
-    "--font-size-sm": "0.8125rem",
-    "--font-size-base": "0.9375rem",
-    "--font-size-lg": "1.125rem",
-    "--font-size-xl": "1.375rem",
-    "--font-size-2xl": "1.625rem",
-    "--font-size-3xl": "1.9375rem",
-    "--font-size-4xl": "2.3125rem",
-    "--font-size-5xl": "2.8125rem",
+    "--font-size-xs": "0.6875rem",
+    "--font-size-sm": "0.75rem",
+    "--font-size-base": "0.875rem",
+    "--font-size-lg": "1rem",
+    "--font-size-xl": "1.1875rem",
+    "--font-size-2xl": "1.3125rem",
+    "--font-size-3xl": "1.5rem",
+    "--font-size-4xl": "1.75rem",
+    "--font-size-5xl": "2rem",
     "--text-heading-1-size": "var(--font-size-2xl)",
     "--text-heading-1-weight": "var(--font-weight-semibold)",
-    "--text-heading-1-leading": "1.3846",
+    "--text-heading-1-leading": "1.3333",
     "--text-heading-2-size": "var(--font-size-xl)",
     "--text-heading-2-weight": "var(--font-weight-semibold)",
-    "--text-heading-2-leading": "1.4545",
+    "--text-heading-2-leading": "1.4737",
     "--text-heading-3-size": "var(--font-size-lg)",
     "--text-heading-3-weight": "var(--font-weight-bold)",
-    "--text-heading-3-leading": "1.5556",
+    "--text-heading-3-leading": "1.5",
     "--text-heading-4-size": "var(--font-size-base)",
     "--text-heading-4-weight": "var(--font-weight-bold)",
-    "--text-heading-4-leading": "1.6",
+    "--text-heading-4-leading": "1.4286",
     "--text-heading-5-size": "var(--font-size-sm)",
     "--text-heading-5-weight": "var(--font-weight-semibold)",
-    "--text-heading-5-leading": "1.5385",
+    "--text-heading-5-leading": "1.6667",
     "--text-heading-6-size": "var(--font-size-xs)",
     "--text-heading-6-weight": "var(--font-weight-semibold)",
-    "--text-heading-6-leading": "1.6",
+    "--text-heading-6-leading": "1.4545",
     "--text-body-size": "var(--font-size-base)",
     "--text-body-weight": "var(--font-weight-normal)",
-    "--text-body-leading": "1.6",
+    "--text-body-leading": "1.4286",
     "--text-large-size": "var(--font-size-lg)",
     "--text-large-weight": "var(--font-weight-semibold)",
-    "--text-large-leading": "1.5556",
+    "--text-large-leading": "1.5",
     "--text-label-size": "var(--font-size-base)",
     "--text-label-weight": "var(--font-weight-medium)",
-    "--text-label-leading": "1.6",
+    "--text-label-leading": "1.4286",
     "--text-code-size": "var(--font-size-base)",
     "--text-code-weight": "var(--font-weight-normal)",
-    "--text-code-leading": "1.6",
+    "--text-code-leading": "1.4286",
     "--text-supporting-size": "var(--font-size-sm)",
     "--text-supporting-weight": "var(--font-weight-normal)",
-    "--text-supporting-leading": "1.5385",
+    "--text-supporting-leading": "1.6667",
     "--text-display-1-size": "var(--font-size-5xl)",
     "--text-display-1-weight": "var(--font-weight-normal)",
-    "--text-display-1-leading": "1.2444",
+    "--text-display-1-leading": "1.25",
     "--text-display-2-size": "var(--font-size-4xl)",
     "--text-display-2-weight": "var(--font-weight-normal)",
-    "--text-display-2-leading": "1.2973",
+    "--text-display-2-leading": "1.4286",
     "--text-display-3-size": "var(--font-size-3xl)",
     "--text-display-3-weight": "var(--font-weight-normal)",
-    "--text-display-3-leading": "1.4194",
+    "--text-display-3-leading": "1.3333",
     "--duration-fast-min": "95ms",
     "--duration-fast": "125ms",
     "--duration-fast-max": "165ms",
@@ -275,10 +275,7 @@ export const procpulseTheme = {
     "--shadow-inset-selected": "inset 0px 0px 0px 2px #0074e280",
     "--shadow-inset-success": "inset 0px 0px 0px 2px #2f7d334D",
     "--shadow-inset-warning": "inset 0px 0px 0px 2px #f8d36a4D",
-    "--shadow-inset-error": "inset 0px 0px 0px 2px #de47454D",
-    "--size-element-sm": "32px",
-    "--size-element-md": "36px",
-    "--size-element-lg": "40px"
+    "--shadow-inset-error": "inset 0px 0px 0px 2px #de47454D"
   },
   localTokens: {
     "--astryx-theme-neutral-color-status-fill-accent": "light-dark(#0074e2, #6d9cfe)"
@@ -531,6 +528,14 @@ export const procpulseTheme = {
       "base": {
         "padding": "var(--spacing-3)"
       }
+    },
+    "side-nav": {
+      "base": {
+        "width": "224px"
+      },
+      "mode:topbar": {
+        "width": "100%"
+      }
     }
   },
   __onDark: {
@@ -582,6 +587,12 @@ export const procpulseTheme = {
           }
         },
         "value": {
+          "typography": {
+            "scale": {
+              "base": 16,
+              "ratio": 1.125
+            }
+          },
           "tokens": {
             "--size-element-sm": "40px",
             "--size-element-md": "44px",
@@ -594,8 +605,8 @@ export const procpulseTheme = {
   __axes: {
     "typography": {
       "scale": {
-        "base": 15,
-        "ratio": 1.2
+        "base": 14,
+        "ratio": 1.15
       },
       "body": {
         "family": "Plus Jakarta Sans",

@@ -18,25 +18,23 @@ export default function ServerCard({server, columns}: {server: Server; columns: 
   return (
     <Card>
       <VStack gap={3}>
-        <HStack gap={2} vAlign="center">
+        <HStack gap={2} vAlign="center" wrap="wrap">
           <LiveStatus variant={server.online ? 'success' : 'error'} label={server.online ? 'online' : 'offline'} />
-          <Heading level={2}>{server.name}</Heading>
+          <Heading level={3} accessibilityLevel={2}>{server.name}</Heading>
           {!server.online && <Text color="secondary">offline</Text>}
+          <Text type="supporting" color="secondary">up {duration(up)} · {platform} · Node {nodeVersion} · PM2 {pm2Version}</Text>
         </HStack>
         <MetadataList columns={columns}>
           <MetadataListItem label="Load 1/5/15m"><LiveNumber value={load?.map(n => n.toFixed(2)).join(' · ') ?? '-'} /></MetadataListItem>
-          <MetadataListItem label="Uptime">{duration(up)}</MetadataListItem>
-          <MetadataListItem label="Memory total">{bytes(totalMemory)}</MetadataListItem>
           <MetadataListItem label="Used by apps"><LiveNumber value={bytes(used)} /></MetadataListItem>
           <MetadataListItem label="Processes online"><LiveNumber value={`${online} of ${server.processes.length}`} /></MetadataListItem>
-          {server.host && (
+          {server.host ? (
             <>
               <MetadataListItem label="Server CPU"><LiveNumber value={`${server.host.cpu}%`} /></MetadataListItem>
               <MetadataListItem label="Server memory"><LiveNumber value={bytes(server.host.memoryUsed)} /> of {bytes(server.host.memoryTotal)}</MetadataListItem>
               <MetadataListItem label="Disk">{bytes(server.host.diskUsed)} of {bytes(server.host.diskTotal)}</MetadataListItem>
             </>
-          )}
-          <MetadataListItem label="Runtime">{platform} · Node {nodeVersion} · PM2 {pm2Version}</MetadataListItem>
+          ) : <MetadataListItem label="Memory total">{bytes(totalMemory)}</MetadataListItem>}
         </MetadataList>
       </VStack>
     </Card>

@@ -18,7 +18,7 @@ const errors = (period: keyof App['errors'], header: string): TableColumn<App> =
 });
 
 const COLUMNS: TableColumn<App>[] = [
-  {key: 'name', header: 'App', width: proportional(1, {minWidth: 110}), renderCell: app => <Link href={appHref(app.name)}>{app.name}</Link>},
+  {key: 'name', header: 'App', width: proportional(1, {minWidth: 130}), renderCell: app => <Link href={appHref(app.name)}>{app.name}</Link>},
   {key: 'instances', header: 'Instances', width: proportional(1, {minWidth: 100}), renderCell: app => (
     <HStack gap={2} wrap="wrap">
       {app.instances.map(i => (
@@ -39,13 +39,16 @@ const COLUMNS: TableColumn<App>[] = [
   {key: 'versions', header: 'Version', width: proportional(1, {minWidth: 130}), renderCell: app => <Text color="secondary">{app.versions.map(versionLabel).join(', ') || '-'}</Text>},
 ];
 const NARROW = COLUMNS.filter(c => ['name', 'instances', 'day'].includes(c.key));
+// The rest is on the app's own page.
+const MEDIUM = COLUMNS.filter(c => !['week', 'eventLoop', 'versions'].includes(c.key));
 
 export default function Apps() {
   const query = useApps();
   const isNarrow = useMediaQuery('(max-width: 900px)');
+  const isMedium = useMediaQuery('(max-width: 1380px)');
   return (
     <Page title="Apps" error={errorOf(query)} intro="Processes with the same name count as one app, on any server. Answer time and requests need @pm2/io in the app.">
-      <Table<App> data={query.data ?? []} columns={isNarrow ? NARROW : COLUMNS} idKey="name" density="compact" dividers="rows" hasHover
+      <Table<App> data={query.data ?? []} columns={isNarrow ? NARROW : isMedium ? MEDIUM : COLUMNS} idKey="name" density="compact" dividers="rows" hasHover
         emptyState={<Empty isLoading={!query.data} title="No apps yet" description="They appear once a server connects." />} />
     </Page>
   );

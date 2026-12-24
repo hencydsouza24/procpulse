@@ -6,6 +6,7 @@ import {Selector} from '@astryxdesign/core/Selector';
 import {Button} from '@astryxdesign/core/Button';
 import {Banner} from '@astryxdesign/core/Banner';
 import {CodeBlock} from '@astryxdesign/core/CodeBlock';
+import {useMediaQuery} from '@astryxdesign/core/hooks';
 import {Table, pixel, proportional, type TableColumn} from '@astryxdesign/core/Table';
 import Empty from '@/components/atoms/Empty.tsx';
 import Page from '@/components/templates/Page.tsx';
@@ -23,6 +24,8 @@ export default function Tokens() {
   const ask = useConfirm(s => s.ask);
   const [name, setName] = useState('');
   const [role, setRole] = useState('viewer');
+
+  const isNarrow = useMediaQuery('(max-width: 900px)');
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -55,7 +58,7 @@ export default function Tokens() {
           <CodeBlock language="bash" isWrapped width="100%" code="npx skills add hencydsouza24/procpulse" />
         </VStack>
       )}
-      <Table<Token> data={tokens.data ?? []} columns={columns} idKey="id" emptyState={<Empty isLoading={!tokens.data} title="No tokens yet" description="Create one above, then paste the command into your agent." />} />
+      <Table<Token> data={tokens.data ?? []} columns={columns.filter(c => !isNarrow || c.key !== 'at')} idKey="id" emptyState={<Empty isLoading={!tokens.data} title="No tokens yet" description="Create one above, then paste the command into your agent." />} />
     </Page>
   );
 }

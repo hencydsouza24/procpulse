@@ -6,6 +6,7 @@ import {TextInput} from '@astryxdesign/core/TextInput';
 import {Badge} from '@astryxdesign/core/Badge';
 import {Button} from '@astryxdesign/core/Button';
 import {Banner} from '@astryxdesign/core/Banner';
+import {useMediaQuery} from '@astryxdesign/core/hooks';
 import {Table, pixel, proportional, type TableColumn} from '@astryxdesign/core/Table';
 import Page from '@/components/templates/Page.tsx';
 import Empty from '@/components/atoms/Empty.tsx';
@@ -32,6 +33,7 @@ export default function Servers() {
   const created = createKey.data;
   const ask = useConfirm(s => s.ask);
   const serverName = created?.label.replace(/[^\w.-]/g, '-');
+  const isNarrow = useMediaQuery('(max-width: 900px)');
   const [label, setLabel] = useState('');
   const [removing, setRemoving] = useState<string>();
   const [helperFor, setHelperFor] = useState<{name: string; isUpdate: boolean}>();
@@ -48,9 +50,9 @@ export default function Servers() {
 
   const serverColumns: TableColumn<Server>[] = [
     {key: 'name', header: 'Name', width: proportional(1, {minWidth: 130})},
-    {key: 'online', header: 'PM2', width: pixel(130), renderCell: s => <Badge variant={s.online ? 'success' : 'error'} label={s.online ? 'Connected' : 'Offline'} />},
-    {key: 'hasHelper', header: 'Helper', width: proportional(1, {minWidth: 240}), renderCell: s => (
-      <HStack gap={2} vAlign="center">
+    {key: 'online', header: 'PM2', width: pixel(118), renderCell: s => <Badge variant={s.online ? 'success' : 'error'} label={s.online ? 'Connected' : 'Offline'} />},
+    {key: 'hasHelper', header: 'Helper', width: proportional(1, {minWidth: isNarrow ? 130 : 200}), renderCell: s => (
+      <HStack gap={2} vAlign="center" wrap="wrap">
         <Badge variant={!s.hasHelper ? 'neutral' : s.helperOutdated ? 'warning' : 'success'} label={!s.hasHelper ? 'Not connected' : s.helperOutdated ? 'Out of date' : 'Connected'} />
         {(!s.hasHelper || s.helperOutdated) && <Button label={s.hasHelper ? 'Update' : 'Set up'} size="sm" variant="secondary" onClick={() => setHelperFor({name: s.name, isUpdate: s.hasHelper})} />}
       </HStack>
@@ -100,12 +102,12 @@ export default function Servers() {
       </VStack>
       <VStack gap={3}>
         <Heading level={2}>Connected servers</Heading>
-        <Table<Server> data={servers ?? []} columns={serverColumns} idKey="name" emptyState={<Empty isLoading={!servers} title="No server connected yet" description="Name one above, then follow the steps it gives you." />} />
+        <Table<Server> data={servers ?? []} columns={serverColumns.filter(c => !isNarrow || c.key !== 'server')} idKey="name" emptyState={<Empty isLoading={!servers} title="No server connected yet" description="Name one above, then follow the steps it gives you." />} />
       </VStack>
       <VStack gap={3}>
         <Heading level={2}>Keys</Heading>
         <Text color="secondary">One per server, so you can cut off one without touching the others.</Text>
-        <Table<Key> data={keys ?? []} columns={keyColumns} idKey="publicKey" emptyState={<Empty isLoading={!keys} title="No keys yet" description="Adding a server creates one." />} />
+        <Table<Key> data={keys ?? []} columns={keyColumns.filter(c => !isNarrow || !['publicKey', 'at'].includes(c.key))} idKey="publicKey" emptyState={<Empty isLoading={!keys} title="No keys yet" description="Adding a server creates one." />} />
       </VStack>
       {removing && <RemoveServerDialog server={removing} onClose={() => setRemoving(undefined)} />}
       {helperFor && <HelperDialog server={helperFor.name} isUpdate={helperFor.isUpdate} onClose={() => setHelperFor(undefined)} />}

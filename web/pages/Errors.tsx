@@ -5,6 +5,7 @@ import {Link} from '@astryxdesign/core/Link';
 import {CodeBlock} from '@astryxdesign/core/CodeBlock';
 import {List, ListItem} from '@astryxdesign/core/List';
 import {Button} from '@astryxdesign/core/Button';
+import {useMediaQuery} from '@astryxdesign/core/hooks';
 import {Table, pixel, proportional, type TableColumn} from '@astryxdesign/core/Table';
 import Page from '@/components/templates/Page.tsx';
 import Empty from '@/components/atoms/Empty.tsx';
@@ -16,6 +17,7 @@ import {bytes, dateTime, processHref} from '@/lib/format.ts';
 
 export default function Errors() {
   const isAdmin = useIsAdmin();
+  const isNarrow = useMediaQuery('(max-width: 900px)');
   const issueQuery = useIssues();
   const profileQuery = useProfiles();
   const issues = issueQuery.data;
@@ -26,11 +28,11 @@ export default function Errors() {
     <Button label={label} size="sm" variant="secondary" aria-expanded={open === key} onClick={() => setOpen(open === key ? '' : key)} />
   );
   const columns: TableColumn<Profile>[] = [
-    {key: 'process', header: 'Process', width: proportional(1, {minWidth: 120})},
+    {key: 'process', header: 'Process', width: proportional(1, {minWidth: 110})},
     {key: 'server', header: 'Server', width: proportional(1, {minWidth: 120})},
     {key: 'type', header: 'Kind', width: pixel(80), renderCell: p => <Text>{p.type === 'cpuprofile' ? 'CPU' : 'Heap'}</Text>},
     {key: 'size', header: 'Size', align: 'end', width: pixel(90), renderCell: p => <Text hasTabularNumbers>{bytes(p.size)}</Text>},
-    {key: 'at', header: 'Recorded', width: pixel(190), renderCell: p => <Text>{dateTime(p.at)}</Text>},
+    {key: 'at', header: 'Recorded', width: isNarrow ? proportional(1, {minWidth: 110}) : pixel(190), renderCell: p => <Text>{dateTime(p.at)}</Text>},
     ...(isAdmin ? [{key: 'actions', header: '', align: 'end' as const, width: pixel(90), renderCell: (p: Profile) => <Button label="Open" size="sm" variant="secondary" href={`/profiles/${p.id}`} />}] : []),
   ];
 
@@ -72,7 +74,7 @@ export default function Errors() {
         <Heading level={2}>Profiles</Heading>
         <Table<Profile>
           data={profiles ?? []}
-          columns={columns}
+          columns={columns.filter(c => !isNarrow || !['server', 'size'].includes(c.key))}
           idKey="id"
           density="compact"
           emptyState={<Empty isLoading={!profiles} title="No profiles yet" description="Record a CPU or heap profile from a process page, under More." />}
