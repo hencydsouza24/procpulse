@@ -40,6 +40,14 @@ test('numbers with the same key add up, within one write and across writes; a re
   assert.equal((await db.get('SELECT at FROM answered_by')).at, 2)
 })
 
+test('a delete also reaches rows that were still waiting', async t => {
+  const db = await open(t)
+  db.insert('check_samples', { check_id: 1, at: 1, ok: 1, latency: 1 })
+  await db.run('DELETE FROM check_samples WHERE check_id = ?', 1)
+  await db.flush()
+  assert.deepEqual(await db.all('SELECT * FROM check_samples'), [])
+})
+
 test('a Postgres address is encrypted over the internet unless it says otherwise', () => {
   const mode = (address: string) => new URL(withEncryption(address)).searchParams.get('sslmode')
   assert.equal(mode('postgres://u:p@db.example.com/x'), 'require')

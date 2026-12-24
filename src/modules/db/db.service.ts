@@ -75,6 +75,7 @@ export async function openDb({ databaseUrl, dbPath }: DbOptions) {
   let waiting: Write[] = []
   let flushing: Promise<void> | undefined
   let retryAt = 0
+  let dropped = 0
 
   const save = async (writes: Write[]): Promise<void> => {
     try {
@@ -87,17 +88,20 @@ export async function openDb({ databaseUrl, dbPath }: DbOptions) {
       await save(writes.slice(writes.length >> 1))
     }
   }
+  const dropOldest = () => { dropped += waiting.splice(0, waiting.length - MAX_WAITING).length }
   const saveAll = async () => {
     while (waiting.length) {
       const writes = waiting.splice(0, BATCH)
       try {
         await save(writes)
-        if (retryAt) console.warn('the database answers again')
-        retryAt = 0
+        if (retryAt) console.warn(`the database answers again${dropped ? `; ${dropped} rows were dropped while it was away` : ''}`)
+        retryAt = dropped = 0
       } catch (error) {
         if (!retryAt) console.error(`the database does not accept data, keeping it in memory: ${(error as Error).message}`)
         retryAt = Date.now() + RETRY_MS
-        waiting = [...writes, ...waiting].slice(-MAX_WAITING)
+        // shortcut: if Postgres stored the batch and only its answer was lost, it is stored twice; number the batches when that matters.
+        waiting = [...writes, ...waiting]
+        dropOldest()
         return
       }
     }
@@ -110,7 +114,7 @@ export async function openDb({ databaseUrl, dbPath }: DbOptions) {
   }
   const queue = (write: Write) => {
     waiting.push(write)
-    if (waiting.length > MAX_WAITING) waiting.shift()
+    if (waiting.length > MAX_WAITING) dropOldest()
     if (waiting.length === BATCH) void flush()
   }
   const timer = setInterval(flush, FLUSH_MS)
@@ -118,7 +122,11 @@ export async function openDb({ databaseUrl, dbPath }: DbOptions) {
   return {
     all: <T = any>(sql: string, ...args: Value[]) => driver.all(sql, args) as Promise<T[]>,
     get: async <T = any>(sql: string, ...args: Value[]) => (await driver.all(sql, args))[0] as T | undefined,
-    run: (sql: string, ...args: Value[]) => driver.run(sql, args),
+    /** What was queued before goes first, so a delete also reaches rows that were still waiting. */
+    async run(sql: string, ...args: Value[]) {
+      await flush()
+      return driver.run(sql, args)
+    },
     newest: driver.newest,
     flush: () => flush(),
 

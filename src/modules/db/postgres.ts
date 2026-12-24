@@ -7,6 +7,7 @@ import { TABLES } from './schema.ts'
 /** Its own schema, so nothing clashes with tables of yours, and Supabase does not offer it through its public API. */
 const SCHEMA = 'procpulse'
 const POOL = 5
+/** The numbers Postgres gives these types; both arrive as text unless told otherwise. */
 const INT8 = 20
 const NUMERIC = 1700
 
