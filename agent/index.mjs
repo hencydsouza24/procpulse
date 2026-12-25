@@ -1,6 +1,7 @@
 // Loaded into an app with node --import procpulse-agent. Sends its requests and metrics to Procpulse,
 // and under PM2 also links PM2 and starts the helper. Synchronous, so that require() of it works too.
 import { spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { createRequire, register, registerHooks } from 'node:module'
 import { homedir } from 'node:os'
@@ -74,6 +75,62 @@ function loadApart(load) {
 const SENDING = Symbol.for('OpenTelemetry SDK Context Key SUPPRESS_TRACING')
 const appContext = () => globalThis[Symbol.for('opentelemetry.js.api.1')]?.context
 const isAppSending = () => Boolean(appContext()?.active().getValue(SENDING))
+const validId = id => /^[0-9a-f]{32}$/.test(id) && /[^0]/.test(id)
+
+/** The same trace id as the app's own tracing gives the work at hand, so a trace found in its collector or its log lines can be looked up here. */
+function sharedIds() {
+  const ids = {
+    next: undefined,
+    generateTraceId() {
+      const id = ids.next ?? appContext()?.active().getValue(Symbol.for('OpenTelemetry Context Key SPAN'))?.spanContext().traceId
+      return validId(id) ? id : randomBytes(16).toString('hex')
+    },
+    generateSpanId: () => randomBytes(8).toString('hex'),
+  }
+  return ids
+}
+
+/**
+ * Spans the app makes itself, such as those of AI calls, shown inside our requests: name, time and outcome only, as their attributes can hold prompts.
+ * It listens in on the app's tracing and changes nothing there. Spans of instrumentation are left out, we have our own.
+ */
+function mirrorAppSpans(api, ids) {
+  const tracer = api.trace.getTracer('app')
+  const ours = new Map()
+  const quietly = run => (...args) => { try { run(...args) } catch {} }
+  const listener = {
+    onStart: quietly(span => {
+      if (/^@opentelemetry\/instrumentation-/.test(span.instrumentationScope?.name ?? span.instrumentationLibrary?.name)) return
+      const { traceId, spanId } = span.spanContext()
+      const parent = ours.get(traceId + (span.parentSpanContext?.spanId ?? span.parentSpanId))
+      const before = ids.next
+      ids.next = traceId
+      try {
+        ours.set(traceId + spanId, tracer.startSpan(span.name, { kind: span.kind, startTime: span.startTime }, parent ? api.trace.setSpan(api.context.active(), parent) : api.context.active()))
+      } finally { ids.next = before }
+      // A span that never ends must not stay here forever.
+      if (ours.size > 10_000) ours.delete(ours.keys().next().value)
+    }),
+    onEnd: quietly(span => {
+      const { traceId, spanId } = span.spanContext()
+      const mine = ours.get(traceId + spanId)
+      if (!mine) return
+      ours.delete(traceId + spanId)
+      mine.setStatus({ code: span.status.code })
+      mine.end(span.endTime)
+    }),
+    forceFlush: async () => {},
+    shutdown: async () => {},
+  }
+  // The app sets its tracing up after this file has run.
+  let tries = 0
+  const timer = setInterval(() => {
+    const listeners = globalThis[Symbol.for('opentelemetry.js.api.1')]?.trace?.getDelegate?.()._activeSpanProcessor?._spanProcessors
+    if (Array.isArray(listeners)) listeners.push(listener)
+    if (Array.isArray(listeners) || ++tries > 240) clearInterval(timer)
+  }, 250)
+  timer.unref()
+}
 
 /** Marks what this exporter sends as such for the app's tracing too. */
 function unseenByApp(exporter) {
@@ -86,7 +143,7 @@ function unseenByApp(exporter) {
 }
 
 /** Beside the app's own tracing: same data for Procpulse, nothing the app or its collector could notice. */
-function besideOwn() {
+function besideOwn(ids) {
   const { W3CTraceContextPropagator } = require('@opentelemetry/core')
   const w3c = new W3CTraceContextPropagator()
   const off = { enabled: false }
@@ -95,6 +152,7 @@ function besideOwn() {
     textMapPropagator: { inject() {}, extract: w3c.extract.bind(w3c), fields: () => [] },
     // What the app or its caller samples is about their collector.
     sampler: { shouldSample: () => ({ decision: 2 }), toString: () => 'All' },
+    idGenerator: ids,
     instrumentations: {
       '@opentelemetry/instrumentation-http': { ignoreOutgoingRequestHook: isAppSending },
       '@opentelemetry/instrumentation-undici': { ignoreRequestHook: isAppSending },
@@ -137,7 +195,8 @@ function traceImports(own) {
 }
 
 function startTelemetry({ url, publicKey, secretKey }, own) {
-  const { instrumentations, ...options } = own ? besideOwn() : {}
+  const ids = sharedIds()
+  const { instrumentations, ...options } = own ? besideOwn(ids) : {}
   const { NodeSDK } = require('@opentelemetry/sdk-node')
   const { getNodeAutoInstrumentations } = require('@opentelemetry/auto-instrumentations-node')
   const { OTLPTraceExporter } = require('@opentelemetry/exporter-trace-otlp-http')
@@ -156,6 +215,7 @@ function startTelemetry({ url, publicKey, secretKey }, own) {
     instrumentations: [getNodeAutoInstrumentations(instrumentations)],
     ...options,
   }).start()
+  if (own) mirrorAppSpans(require('@opentelemetry/api'), ids)
 }
 
 /** PM2's own folder: its container script is what runs the app. */

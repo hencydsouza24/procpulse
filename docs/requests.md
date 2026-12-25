@@ -70,9 +70,10 @@ With [`procpulse-agent`](connecting-servers.md) there is nothing to do. When the
 
 - The app's own collector, such as one in Docker Compose or CloudWatch, receives the same as before. The package does not use the app's sampling or its `OTEL_…` variables, except the lists of instrumentations to turn on or off, and does not change the trace headers the app sends.
 - It also works when the app's own tracing is switched off or covers only some requests.
-- Spans the app creates itself, such as those of AI calls for Langfuse, go only to the app's own collector.
+- When the app's own tracing covers requests too, a request has the same trace ID in Procpulse as in the app's own collector.
+- Steps the app traces itself, such as AI calls for Langfuse, are listed inside the request with their name, duration and outcome. Their details, such as prompts, are not sent.
 - If the app runs as ES modules and loads OpenTelemetry's own import hook, that hook goes first. Procpulse then lists its requests as `(no route)` and without database calls. The same happens with ES modules on Node before 22.22.3 or 24.11.1.
-- Log lines get no trace ID from the package here, so a request does not list its log lines.
+- A request lists its log lines only when the app's own tracing writes trace IDs into them. The package does not change the app's log lines.
 - It costs about 40 MB of memory and up to 0.3 seconds at start.
 
 Checked with OpenTelemetry SDK 2 and 3. Not checked next to Sentry, Datadog, New Relic or Elastic: try it outside production first. `PROCPULSE_OTEL=off` turns it off.

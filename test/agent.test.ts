@@ -70,7 +70,7 @@ test('an app with its own OpenTelemetry reports to both, and its own collector n
   }).listen(0)
   t.after(() => { collector.closeAllConnections(); collector.close() })
 
-  const app = await boot(t)
+  const app = await boot(t, { traceSettleMs: 20 })
   const m = machine(t)
   mkdirSync(join(m.dir, '.pm2'))
   writeFileSync(join(m.dir, '.pm2/agent.json5'), JSON.stringify({ public_key: 'a', secret_key: 'b', machine_name: 'c', info_node: 'http://127.0.0.1:9' }))
@@ -84,15 +84,21 @@ const { OTLPTraceExporter } = require('@opentelemetry/exporter-trace-otlp-http')
 const { HttpInstrumentation } = require('@opentelemetry/instrumentation-http')
 new NodeSDK({ traceExporter: new OTLPTraceExporter({ url: 'http://127.0.0.1:${(collector.address() as any).port}/v1/traces' }), instrumentations: [new HttpInstrumentation()] }).start()
 const http = require('node:http')
-${server}`)
+const tracer = require('@opentelemetry/api').trace.getTracer('shop')
+${server.replace("s.end('ok')", "tracer.startActiveSpan('think', span => { span.end(); s.writeHead(500).end('no') })")}`)
   m.pm2('start', 'shop.cjs', '--cwd', join(m.dir, 'shop'), '--node-args', '--import procpulse-agent', '-e', join(m.dir, 'err.log'))
 
   const { services } = await within(30, () => app.read('/api/operations'), o => o.services?.length)
   assert.ok(JSON.stringify(services).includes('shop'))
   // Long enough for the app to have traced what was sent to Procpulse, had it seen that.
   await within(20, () => spans.length, n => n > 30)
-  assert.deepEqual([...new Set(spans.map(s => s.kind + s.name))].sort(), ['2GET', '3GET'])
+  assert.deepEqual([...new Set(spans.map(s => s.kind + s.name))].sort(), ['1think', '2GET', '3GET'])
   assert.deepEqual(keys, [])
+
+  // A failed request is always kept. It has the id the app's own collector knows it by, and the step the app traced itself.
+  const [kept] = await within(20, () => app.read('/api/traces?show=failed'), l => l.length)
+  assert.ok(spans.some(s => s.traceId === kept.id))
+  assert.ok((await app.read('/api/trace?id=' + kept.id)).spans.some((s: any) => s.name === 'think'))
 
   // A PM2 linked elsewhere stays linked.
   assert.match(m.logs(), /already reports to/)
